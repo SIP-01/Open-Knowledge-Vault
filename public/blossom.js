@@ -1,17 +1,17 @@
-import { sha256Hex, buildNsiteManifest } from './core.js';
+import { sha256Hex, buildNsiteManifest, buildNsiteSnapshot } from './core.js';
 
 function encodeBase64Url(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
-  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return btoa(binary).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
 }
 
 async function assertSignedEventId(event, expectedKind) {
   if (!event || event.kind !== expectedKind || !event.pubkey || !event.id || !event.sig || !Array.isArray(event.tags)) {
-    throw new Error(`The signer did not return a complete kind-${expectedKind} event.`);
+    throw new Error('The signer did not return a complete kind-' + expectedKind + ' event.');
   }
   const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
   const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
@@ -20,17 +20,36 @@ async function assertSignedEventId(event, expectedKind) {
 
 function normalizeBlossomServer(value) {
   const url = new URL(value.trim());
-  if (url.protocol !== 'https:') throw new Error('Blossom servers must use HTTPS.');
-  if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
-    throw new Error('Enter a Blossom server origin only, for example https://blossom.example.');
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+      (url.pathname !== '/' && url.pathname !== '')) {
+    throw new Error('Enter an HTTPS Blossom server origin only, without credentials or a path.');
   }
   return { origin: url.origin, hostname: url.hostname.toLowerCase() };
 }
 
-export function buildUploadAuthEvent({ hash, serverHostname, nowSeconds = Math.floor(Date.now() / 1000) }) {
-  if (!/^[a-f0-9]{64}$/.test(hash || '')) throw new Error('Upload authorization requires a lowercase SHA-256 hash.');
-  if (!/^[a-z0-9.-]+$/.test(serverHostname || '') || serverHostname !== serverHostname.toLowerCase()) {
-    throw new Error('Upload authorization requires a lowercase server hostname.');
+function includesMethod(value, method) {
+  return String(value || '').split(',').some((item) => item.trim().toUpperCase() === method);
+}
+
+export async function supportsBud13(server, hash, fetchImpl = fetch) {
+  try {
+    const response = await fetchImpl(server.origin + '/' + hash, { method: 'OPTIONS' });
+    return response.ok &&
+      includesMethod(response.headers.get('Allow'), 'PUT') &&
+      includesMethod(response.headers.get('Access-Control-Allow-Methods'), 'PUT');
+  } catch {
+    return false;
+  }
+}
+
+export function buildUploadAuthEvent({ hash, hashes, serverHostname, serverHostnames, nowSeconds = Math.floor(Date.now() / 1000) }) {
+  const normalizedHashes = [...new Set(hashes || (hash ? [hash] : []))];
+  const normalizedServers = [...new Set(serverHostnames || (serverHostname ? [serverHostname] : []))];
+  if (!normalizedHashes.length || normalizedHashes.some((value) => !/^[a-f0-9]{64}$/.test(value))) {
+    throw new Error('Upload authorization requires one or more lowercase SHA-256 hashes.');
+  }
+  if (!normalizedServers.length || normalizedServers.some((value) => !/^[a-z0-9.-]+$/.test(value) || value !== value.toLowerCase())) {
+    throw new Error('Upload authorization requires one or more lowercase server hostnames.');
   }
   if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 2) throw new Error('Upload authorization clock is invalid.');
   return {
@@ -40,86 +59,138 @@ export function buildUploadAuthEvent({ hash, serverHostname, nowSeconds = Math.f
     tags: [
       ['t', 'upload'],
       ['expiration', String(nowSeconds + 300)],
-      ['x', hash],
-      ['server', serverHostname],
+      ...normalizedHashes.map((value) => ['x', value]),
+      ...normalizedServers.map((value) => ['server', value]),
     ],
   };
 }
 
-async function signBuds11Upload(provider, server, hash) {
-  const unsigned = buildUploadAuthEvent({ hash, serverHostname: server.hostname });
+export async function createUploadAuthorization(provider, serverValues, hashes) {
+  if (!provider || typeof provider.signEvent !== 'function') throw new Error('A NIP-07 signer is required for Blossom upload authorization.');
+  const servers = [...new Set(serverValues.map(normalizeBlossomServer))];
+  const unsigned = buildUploadAuthEvent({ hashes, serverHostnames: servers.map((server) => server.hostname) });
   const signed = await provider.signEvent(unsigned);
   await assertSignedEventId(signed, 24242);
-  return `Nostr ${encodeBase64Url(signed)}`;
+  return 'Nostr ' + encodeBase64Url(signed);
 }
 
-export async function uploadBlob(serverValue, blob, provider) {
+async function signBuds11Upload(provider, server, hash) {
+  return createUploadAuthorization(provider, [server.origin], [hash]);
+}
+
+function validateBlobDescriptor(descriptor, hash) {
+  if (!descriptor || descriptor.sha256 !== hash) throw new Error('The BUD-02 blob descriptor hash does not match the uploaded file.');
+  if (typeof descriptor.url !== 'string') throw new Error('The BUD-02 server returned no public blob URL in its descriptor.');
+  let url;
+  try { url = new URL(descriptor.url); } catch { throw new Error('The BUD-02 server returned an invalid blob URL.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || !url.pathname.toLowerCase().includes(hash)) {
+    throw new Error('The BUD-02 descriptor must contain an HTTPS blob URL with the matching content hash.');
+  }
+}
+
+async function verifyReadBack(server, hash, fetchImpl, path = '/' + hash) {
+  const response = await fetchImpl(server.origin + path, { method: 'GET', cache: 'no-store' });
+  if (!response.ok) throw new Error('Upload was accepted by ' + server.origin + ', but read-back verification failed (' + response.status + ').');
+  const actualHash = await sha256Hex(await response.arrayBuffer());
+  if (actualHash !== hash) throw new Error('The returned blob from ' + server.origin + ' did not match its SHA-256 address.');
+}
+
+export async function uploadBlob(serverValue, blob, provider, { fetchImpl = fetch, authorization: suppliedAuthorization } = {}) {
   const server = normalizeBlossomServer(serverValue);
+  if (!(blob instanceof Blob)) throw new Error('A Blob or File is required for upload.');
   const hash = await sha256Hex(blob);
-  const authorization = await signBuds11Upload(provider, server, hash);
-  const response = await fetch(`${server.origin}/${hash}`, {
-    method: 'PUT',
-    headers: {
-      Authorization: authorization,
-      'Content-Type': blob.type || 'application/octet-stream',
-      'X-SHA-256': hash,
-    },
-    body: blob,
-  });
-  if (!response.ok) {
-    const reason = response.headers.get('X-Reason');
-    throw new Error(`Upload to ${server.origin} failed (${response.status})${reason ? `: ${reason}` : ''}.`);
+  const authorization = suppliedAuthorization || await signBuds11Upload(provider, server, hash);
+  const supportsPathUpload = await supportsBud13(server, hash, fetchImpl);
+  let uploadMethod = 'BUD-02';
+
+  if (supportsPathUpload) {
+    const response = await fetchImpl(server.origin + '/' + hash, {
+      method: 'PUT',
+      headers: {
+        Authorization: authorization,
+        'Content-Type': blob.type || 'application/octet-stream',
+        'X-SHA-256': hash,
+      },
+      body: blob,
+    });
+    if (response.ok) uploadMethod = 'BUD-13';
+    else if (![404, 405, 501].includes(response.status)) {
+      const reason = response.headers.get('X-Reason');
+      throw new Error('BUD-13 upload to ' + server.origin + ' failed (' + response.status + ')' + (reason ? ': ' + reason : '') + '.');
+    }
   }
 
-  const verify = await fetch(`${server.origin}/${hash}`, { method: 'GET' });
-  if (!verify.ok) throw new Error(`Upload was accepted by ${server.origin}, but read-back verification failed (${verify.status}).`);
-  const actualHash = await sha256Hex(await verify.arrayBuffer());
-  if (actualHash !== hash) throw new Error(`The returned blob from ${server.origin} did not match its SHA-256 address.`);
-  return { server: server.origin, hash, verified: true };
+  if (uploadMethod === 'BUD-02') {
+    const response = await fetchImpl(server.origin + '/upload', {
+      method: 'PUT',
+      headers: {
+        Authorization: authorization,
+        'Content-Type': blob.type || 'application/octet-stream',
+        'X-SHA-256': hash,
+      },
+      body: blob,
+    });
+    if (![200, 201].includes(response.status)) {
+      const reason = response.headers.get('X-Reason');
+      throw new Error('BUD-02 upload to ' + server.origin + ' failed (' + response.status + ')' + (reason ? ': ' + reason : '') + '.');
+    }
+    let descriptor;
+    try { descriptor = await response.json(); }
+    catch { throw new Error('The BUD-02 server did not return a valid JSON blob descriptor.'); }
+    validateBlobDescriptor(descriptor, hash);
+  }
+
+  await verifyReadBack(server, hash, fetchImpl);
+  return { server: server.origin, hash, verified: true, uploadMethod };
 }
 
 export async function publishEventToRelay(relayUrl, event, timeoutMs = 12000) {
   const url = new URL(relayUrl.trim());
   if (url.protocol !== 'wss:' && url.protocol !== 'ws:') throw new Error('Relay URLs must use wss:// or ws://.');
-
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url.toString());
     const timer = setTimeout(() => {
       socket.close();
-      reject(new Error(`${url.host} did not acknowledge the event in time.`));
+      reject(new Error(url.host + ' did not acknowledge the event in time.'));
     }, timeoutMs);
-
     socket.addEventListener('open', () => socket.send(JSON.stringify(['EVENT', event])));
     socket.addEventListener('message', (message) => {
       let frame;
       try { frame = JSON.parse(message.data); } catch { return; }
-      if (frame[0] !== 'OK' || frame[1] !== event.id) return;
+      if (!Array.isArray(frame) || frame[0] !== 'OK' || frame[1] !== event.id) return;
       clearTimeout(timer);
       socket.close();
       if (frame[2] === true) resolve({ relay: url.toString(), accepted: true, message: frame[3] || '' });
-      else reject(new Error(`${url.host} rejected the event: ${frame[3] || 'unspecified reason'}`));
+      else reject(new Error(url.host + ' rejected the event: ' + (frame[3] || 'unspecified reason')));
     });
     socket.addEventListener('error', () => {
       clearTimeout(timer);
-      reject(new Error(`Could not connect to relay ${url.host}.`));
+      reject(new Error('Could not connect to relay ' + url.host + '.'));
+    });
+    socket.addEventListener('close', () => {
+      clearTimeout(timer);
     });
   });
 }
 
-export async function publishNsite({ provider, serverValues, relayValues, assets, siteId = 'vault', title, description }) {
-  if (!provider?.signEvent) throw new Error('A NIP-07 compatible Nostr signer is required.');
+export async function publishNsite({ provider, serverValues, relayValues, assets, siteId = 'vault', title, description, source }) {
+  if (!provider || typeof provider.signEvent !== 'function') throw new Error('A NIP-07 compatible Nostr signer is required.');
   const servers = [...new Set(serverValues.map(normalizeBlossomServer).map((server) => server.origin))];
   const relays = [...new Set(relayValues.map((value) => value.trim()).filter(Boolean))];
   if (!servers.length) throw new Error('Configure at least one Blossom server.');
   if (!relays.length) throw new Error('Configure at least one Nostr relay.');
+  if (!Array.isArray(assets) || !assets.length) throw new Error('At least one static site asset is required.');
 
-  const results = await Promise.all(assets.map(async (asset) => {
+  const preparedAssets = await Promise.all(assets.map(async (asset) => {
     const blob = asset.blob instanceof Blob ? asset.blob : new Blob([asset.data], { type: asset.type || 'application/octet-stream' });
-    const hash = await sha256Hex(blob);
-    const replicas = await Promise.allSettled(servers.map((server) => uploadBlob(server, blob, provider)));
+    return { path: asset.path, blob, sha256: await sha256Hex(blob) };
+  }));
+  const uploadAuthorization = await createUploadAuthorization(provider, servers, preparedAssets.map((asset) => asset.sha256));
+  const results = await Promise.all(preparedAssets.map(async (asset) => {
+    const replicas = await Promise.allSettled(servers.map((server) => uploadBlob(server, asset.blob, provider, { authorization: uploadAuthorization })));
     const verifiedServers = replicas.filter((result) => result.status === 'fulfilled').map((result) => result.value.server);
-    if (!verifiedServers.length) throw new Error(`No Blossom server stored and verified ${asset.path}.`);
-    return { path: asset.path, sha256: hash, servers: verifiedServers };
+    if (!verifiedServers.length) throw new Error('No Blossom server stored and verified ' + asset.path + '.');
+    return { path: asset.path, sha256: asset.sha256, servers: verifiedServers };
   }));
 
   const commonServers = servers.filter((server) => results.every((asset) => asset.servers.includes(server)));
@@ -131,6 +202,7 @@ export async function publishNsite({ provider, serverValues, relayValues, assets
     description,
     servers: serverHints,
   });
+  if (source) manifest.tags.push(['source', source]);
   const signed = await provider.signEvent({
     kind: manifest.kind,
     created_at: manifest.created_at,
@@ -139,12 +211,20 @@ export async function publishNsite({ provider, serverValues, relayValues, assets
   });
   await assertSignedEventId(signed, 35128);
 
-  const publications = await Promise.allSettled(relays.map((relay) => publishEventToRelay(relay, signed)));
+  const snapshotUnsigned = buildNsiteSnapshot({ manifest: signed, pubkey: signed.pubkey });
+  const snapshot = await provider.signEvent(snapshotUnsigned);
+  await assertSignedEventId(snapshot, 5128);
+
+  const publications = await Promise.allSettled(relays.map(async (relay) => {
+    const manifestReceipt = await publishEventToRelay(relay, signed);
+    await publishEventToRelay(relay, snapshot);
+    return { relay: manifestReceipt.relay, manifestAccepted: true, snapshotAccepted: true };
+  }));
   const accepted = publications.filter((result) => result.status === 'fulfilled').map((result) => result.value);
   if (!accepted.length) {
-    throw new Error('The site assets were uploaded, but no configured relay acknowledged the Nsite manifest. The signed event remains available to retry.');
+    throw new Error('The site assets were uploaded, but no configured relay acknowledged both the Nsite manifest and its immutable snapshot. The signed events remain available only in this browser session; retry publication.');
   }
-  return { event: signed, assets: results, relays: accepted, serverHints };
+  return { event: signed, snapshot, assets: results, relays: accepted, serverHints };
 }
 
 export function getNostrExtension() {
