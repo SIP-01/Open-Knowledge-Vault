@@ -1,5 +1,126 @@
 {
   "schemaVersion": 1,
   "exportedAt": "2026-12-17T00:00:00.000Z",
-  "records": []
+  "records": [
+    {
+      "id": "seed-pg-11",
+      "title": "Alice's Adventures in Wonderland",
+      "authors": [
+        "Lewis Carroll"
+      ],
+      "year": "1865",
+      "identifier": "PG:11",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/11",
+      "openAccessUrl": "",
+      "sourceProvider": "project-gutenberg",
+      "sourceRecordId": "https://www.gutenberg.org/ebooks/11",
+      "sourceMetadataLicense": "Project Gutenberg catalogue metadata; verify terms for bulk reuse",
+      "license": "unknown",
+      "rightsEvidence": "",
+      "distributionAllowed": false,
+      "notes": "Starter bibliographic record from the Project Gutenberg catalogue. Metadata only; no ebook file copied. Rights remain unverified for this exact edition and jurisdiction.",
+      "fileName": "",
+      "fileSize": null,
+      "mimeType": "",
+      "fileHash": "",
+      "replicas": [],
+      "createdAt": 1797465600000
+    },
+    {
+      "id": "seed-pg-84",
+      "title": "Frankenstein; or, The Modern Prometheus",
+      "authors": [
+        "Mary Wollstonecraft Shelley"
+      ],
+      "year": "1818",
+      "identifier": "PG:84",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/84",
+      "openAccessUrl": "",
+      "sourceProvider": "project-gutenberg",
+      "sourceRecordId": "https://www.gutenberg.org/ebooks/84",
+      "sourceMetadataLicense": "Project Gutenberg catalogue metadata; verify terms for bulk reuse",
+      "license": "unknown",
+      "rightsEvidence": "",
+      "distributionAllowed": false,
+      "notes": "Starter bibliographic record from the Project Gutenberg catalogue. Metadata only; no ebook file copied. Rights remain unverified for this exact edition and jurisdiction.",
+      "fileName": "",
+      "fileSize": null,
+      "mimeType": "",
+      "fileHash": "",
+      "replicas": [],
+      "createdAt": 1797465600000
+    },
+    {
+      "id": "seed-pg-1342",
+      "title": "Pride and Prejudice",
+      "authors": [
+        "Jane Austen"
+      ],
+      "year": "1813",
+      "identifier": "PG:1342",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/1342",
+      "openAccessUrl": "",
+      "sourceProvider": "project-gutenberg",
+      "sourceRecordId": "https://www.gutenberg.org/ebooks/1342",
+      "sourceMetadataLicense": "Project Gutenberg catalogue metadata; verify terms for bulk reuse",
+      "license": "unknown",
+      "rightsEvidence": "",
+      "distributionAllowed": false,
+      "notes": "Starter bibliographic record from the Project Gutenberg catalogue. Metadata only; no ebook file copied. Rights remain unverified for this exact edition and jurisdiction.",
+      "fileName": "",
+      "fileSize": null,
+      "mimeType": "",
+      "fileHash": "",
+      "replicas": [],
+      "createdAt": 1797465600000
+    },
+    {
+      "id": "seed-pg-1661",
+      "title": "The Adventures of Sherlock Holmes",
+      "authors": [
+        "Arthur Conan Doyle"
+      ],
+      "year": "1892",
+      "identifier": "PG:1661",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/1661",
+      "openAccessUrl": "",
+      "sourceProvider": "project-gutenberg",
+      "sourceRecordId": "https://www.gutenberg.org/ebooks/1661",
+      "sourceMetadataLicense": "Project Gutenberg catalogue metadata; verify terms for bulk reuse",
+      "license": "unknown",
+      "rightsEvidence": "",
+      "distributionAllowed": false,
+      "notes": "Starter bibliographic record from the Project Gutenberg catalogue. Metadata only; no ebook file copied. Rights remain unverified for this exact edition and jurisdiction.",
+      "fileName": "",
+      "fileSize": null,
+      "mimeType": "",
+      "fileHash": "",
+      "replicas": [],
+      "createdAt": 1797465600000
+    },
+    {
+      "id": "seed-pg-2701",
+      "title": "Moby-Dick; or, The Whale",
+      "authors": [
+        "Herman Melville"
+      ],
+      "year": "1851",
+      "identifier": "PG:2701",
+      "sourceUrl": "https://www.gutenberg.org/ebooks/2701",
+      "openAccessUrl": "",
+      "sourceProvider": "project-gutenberg",
+      "sourceRecordId": "https://www.gutenberg.org/ebooks/2701",
+      "sourceMetadataLicense": "Project Gutenberg catalogue metadata; verify terms for bulk reuse",
+      "license": "unknown",
+      "rightsEvidence": "",
+      "distributionAllowed": false,
+      "notes": "Starter bibliographic record from the Project Gutenberg catalogue. Metadata only; no ebook file copied. Rights remain unverified for this exact edition and jurisdiction.",
+      "fileName": "",
+      "fileSize": null,
+      "mimeType": "",
+      "fileHash": "",
+      "replicas": [],
+      "createdAt": 1797465600000
+    }
+  ]
 }
