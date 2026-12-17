@@ -5,8 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#101210" />
   <meta name="description" content="An independent, rights-aware catalogue and preservation workspace for public-domain and openly licensed knowledge." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Open Knowledge Vault — Knowledge should outlive platforms" />
+  <meta property="og:description" content="Discover, verify and preserve open knowledge through independent storage and Nostr." />
+  <meta name="twitter:card" content="summary" />
   <title>Open Knowledge Vault — Preserve knowledge, verify every copy</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/brand/okv-mark.svg" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -15,8 +20,8 @@
   <div class="noise" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Open Knowledge Vault home">
-      <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
-      <span class="brand-copy"><strong>OPEN KNOWLEDGE</strong><small>VAULT / INDEPENDENT PRESERVATION</small></span>
+      <img class="brand-mark-image" src="/brand/okv-mark.svg" alt="" width="50" height="50" />
+      <span class="brand-copy"><strong>OPEN KNOWLEDGE <em>VAULT</em></strong><small>DECENTRALIZED PRESERVATION NETWORK</small></span>
     </a>
     <nav class="primary-nav" aria-label="Main navigation">
       <a href="#discovery">Discover</a>
@@ -99,6 +104,26 @@
       <div class="discovery-results" id="discoveryResults"></div>
       <div class="discovery-more-wrap"><button class="button button-outline button-small" id="discoveryImportPage" type="button" hidden>＋ Import this page</button><button class="button button-outline button-small" id="discoveryMore" type="button" hidden>Load more results ↓</button></div>
       <p class="discovery-legal">Metadata reuse and work redistribution are separate questions. Imported results are always metadata-only; an open-access link is not proof of permission to mirror the file.</p>
+    </section>
+
+    <section class="external-sources" id="external-sources" aria-labelledby="externalSourcesTitle">
+      <div class="section-heading">
+        <div><p class="eyebrow">00 / SOURCE NETWORK</p><h2 id="externalSourcesTitle">External discovery mirrors</h2></div>
+        <a class="source-faq-link" href="https://annasarchive.io/faq" target="_blank" rel="noopener noreferrer">Verify mirror list at source ↗</a>
+      </div>
+      <p class="source-intro">Anna’s Archive lists the following official domains as alternate front doors to its external search index. They are source references only; this Vault does not download books, follow third-party file mirrors, ingest torrents or assume that a search result is lawful to redistribute.</p>
+      <div class="source-mirror-grid">
+        <a class="source-mirror-card" href="https://annasarchive.gl/" target="_blank" rel="noopener noreferrer">
+          <span class="source-mirror-mark">AA</span><span class="source-mirror-copy"><strong>annasarchive.gl</strong><small>Official domain listed by Anna’s Archive</small></span><span class="source-mirror-arrow">↗</span>
+        </a>
+        <a class="source-mirror-card" href="https://annasarchive.pk/" target="_blank" rel="noopener noreferrer">
+          <span class="source-mirror-mark">AA</span><span class="source-mirror-copy"><strong>annasarchive.pk</strong><small>Official domain listed by Anna’s Archive</small></span><span class="source-mirror-arrow">↗</span>
+        </a>
+        <a class="source-mirror-card" href="https://annasarchive.gd/" target="_blank" rel="noopener noreferrer">
+          <span class="source-mirror-mark">AA</span><span class="source-mirror-copy"><strong>annasarchive.gd</strong><small>Official domain listed by Anna’s Archive</small></span><span class="source-mirror-arrow">↗</span>
+        </a>
+      </div>
+      <div class="source-integrity-note"><span class="source-integrity-dot"></span><span><strong>Metadata first. Rights before replication.</strong> Records imported from external sources remain metadata-only until the exact edition, file, license and applicable jurisdiction are reviewed. Anna’s Archive itself describes a catalogue combining shadow-library and library metadata; its official mirror list is not a rights clearance.</span><span class="source-freshness">SOURCE-LISTED · UPTIME NOT VERIFIED</span></div>
     </section>
 
     <section class="workspace" id="collection">
