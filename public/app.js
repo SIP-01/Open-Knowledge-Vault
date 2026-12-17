@@ -1271,7 +1271,7 @@ async function discoverNostrRelays() {
   }
   button.disabled = true;
   button.textContent = 'Reading kind 10002…';
-  status.textContent = 'Querying your NIP-65 list across ' + bootstrap.length + ' read relay(s)…';
+  status.textContent = 'Querying your NIP-65 list across ' + bootstrap.length + ' discovery source(s)…';
   try {
     const { pubkey } = await requireCurrentIdentity();
     const results = await Promise.allSettled(bootstrap.map((relay) => fetchUserNip65RelayList(relay, pubkey)));
@@ -1318,6 +1318,7 @@ async function discoverPublicRelays() {
   try {
     const results = await Promise.allSettled(bootstrap.map((relay) => discoverNip66Relays(relay, { limit: 180, timeoutMs: 7000 })));
     const failed = results.filter((result) => result.status === 'rejected').length;
+    const invalidMonitorEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
     const byUrl = new Map();
     for (const result of results) {
       if (result.status !== 'fulfilled') continue;
@@ -1400,7 +1401,7 @@ async function discoverPublicRelays() {
     renderRelayDirectoryResults(tested);
     const liveCount = tested.filter((item) => item.live).length;
     status.textContent = 'NIP-66 reported ' + candidates.length + ' candidate(s); ' + liveCount + ' of ' + tested.length +
-      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed. BIP-340 signatures and event IDs are verified; monitor reports and NIP-11 details remain self-reported. Write-restricted or auth/payment/PoW-gated relays are marked read-only because this client does not yet satisfy those policies.';
+      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed; ignored ' + invalidMonitorEvents + ' invalid monitor event(s). BIP-340 signatures and event IDs are verified; monitor reports and NIP-11 details remain self-reported. Write-restricted or auth/payment/PoW-gated relays are marked read-only because this client does not yet satisfy those policies.';
   } catch (error) {
     status.textContent = error.message || 'NIP-66 relay discovery failed.';
     showToast(status.textContent, 'error');
