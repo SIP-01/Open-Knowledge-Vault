@@ -49,6 +49,170 @@ export async function sha256Hex(input) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+
+const SECP256K1_P = (1n << 256n) - (1n << 32n) - 977n;
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const SECP256K1_G = {
+  x: 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n,
+  y: 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n,
+};
+const SECP256K1_INFINITY = { X: 0n, Y: 1n, Z: 0n };
+
+function modCurve(value, modulus = SECP256K1_P) {
+  const result = value % modulus;
+  return result < 0n ? result + modulus : result;
+}
+
+function powCurve(base, exponent, modulus = SECP256K1_P) {
+  let value = modCurve(base, modulus);
+  let result = 1n;
+  let power = exponent;
+  while (power > 0n) {
+    if (power & 1n) result = (result * value) % modulus;
+    value = (value * value) % modulus;
+    power >>= 1n;
+  }
+  return result;
+}
+
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+function bytesToBigInt(bytes) {
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  return value;
+}
+
+function jacobianDouble(point) {
+  if (point.Z === 0n || point.Y === 0n) return SECP256K1_INFINITY;
+  const a = (point.X * point.X) % SECP256K1_P;
+  const b = (point.Y * point.Y) % SECP256K1_P;
+  const c = (b * b) % SECP256K1_P;
+  const d = modCurve(2n * modCurve((point.X + b) ** 2n - a - c));
+  const e = (3n * a) % SECP256K1_P;
+  const f = (e * e) % SECP256K1_P;
+  const x = modCurve(f - 2n * d);
+  const y = modCurve(e * modCurve(d - x) - 8n * c);
+  const z = (2n * point.Y * point.Z) % SECP256K1_P;
+  return { X: x, Y: y, Z: z };
+}
+
+function jacobianAdd(left, right) {
+  if (left.Z === 0n) return right;
+  if (right.Z === 0n) return left;
+  const z1z1 = (left.Z * left.Z) % SECP256K1_P;
+  const z2z2 = (right.Z * right.Z) % SECP256K1_P;
+  const u1 = (left.X * z2z2) % SECP256K1_P;
+  const u2 = (right.X * z1z1) % SECP256K1_P;
+  const s1 = (left.Y * right.Z * z2z2) % SECP256K1_P;
+  const s2 = (right.Y * left.Z * z1z1) % SECP256K1_P;
+  if (u1 === u2) return s1 === s2 ? jacobianDouble(left) : SECP256K1_INFINITY;
+  const h = modCurve(u2 - u1);
+  const i = (2n * h % SECP256K1_P) ** 2n % SECP256K1_P;
+  const j = (h * i) % SECP256K1_P;
+  const r = (2n * modCurve(s2 - s1)) % SECP256K1_P;
+  const v = (u1 * i) % SECP256K1_P;
+  const x = modCurve(r * r - j - 2n * v);
+  const y = modCurve(r * modCurve(v - x) - 2n * s1 * j);
+  const z = modCurve(((left.Z + right.Z) ** 2n - z1z1 - z2z2) * h);
+  return { X: x, Y: y, Z: z };
+}
+
+function scalarMultiplyCurve(scalar, point) {
+  let value = scalar;
+  let result = SECP256K1_INFINITY;
+  let addend = { X: point.x, Y: point.y, Z: 1n };
+  while (value > 0n) {
+    if (value & 1n) result = jacobianAdd(result, addend);
+    addend = jacobianDouble(addend);
+    value >>= 1n;
+  }
+  return result;
+}
+
+function jacobianToAffine(point) {
+  if (point.Z === 0n) return null;
+  const inverse = powCurve(point.Z, SECP256K1_P - 2n);
+  const inverseSquared = (inverse * inverse) % SECP256K1_P;
+  return {
+    x: (point.X * inverseSquared) % SECP256K1_P,
+    y: (point.Y * inverseSquared % SECP256K1_P * inverse) % SECP256K1_P,
+  };
+}
+
+function liftXEven(x) {
+  if (x >= SECP256K1_P) return null;
+  const square = modCurve(x * x % SECP256K1_P * x + 7n);
+  const yCandidate = powCurve(square, (SECP256K1_P + 1n) / 4n);
+  if (yCandidate * yCandidate % SECP256K1_P !== square) return null;
+  const y = (yCandidate & 1n) === 0n ? yCandidate : SECP256K1_P - yCandidate;
+  return { x, y };
+}
+
+async function bip340TaggedHash(tag, message) {
+  const tagHash = hexToBytes(await sha256Hex(new TextEncoder().encode(tag)));
+  const input = new Uint8Array(tagHash.length * 2 + message.length);
+  input.set(tagHash, 0);
+  input.set(tagHash, tagHash.length);
+  input.set(message, tagHash.length * 2);
+  return hexToBytes(await sha256Hex(input));
+}
+
+/**
+ * Verify a BIP-340 Schnorr signature over secp256k1.
+ * messageHex is the 32-byte Nostr event ID; pubkeyHex is the x-only key.
+ */
+export async function verifySchnorrSignature(messageHex, signatureHex, pubkeyHex) {
+  if (!/^[a-f0-9]{64}$/.test(messageHex || '') ||
+      !/^[a-f0-9]{128}$/.test(signatureHex || '') ||
+      !/^[a-f0-9]{64}$/.test(pubkeyHex || '')) return false;
+  try {
+    const message = hexToBytes(messageHex);
+    const signature = hexToBytes(signatureHex);
+    const publicKeyBytes = hexToBytes(pubkeyHex);
+    const publicKey = liftXEven(bytesToBigInt(publicKeyBytes));
+    if (!publicKey) return false;
+
+    const r = bytesToBigInt(signature.subarray(0, 32));
+    const s = bytesToBigInt(signature.subarray(32, 64));
+    if (r >= SECP256K1_P || s >= SECP256K1_N) return false;
+
+    const challengeInput = new Uint8Array(96);
+    challengeInput.set(signature.subarray(0, 32), 0);
+    challengeInput.set(publicKeyBytes, 32);
+    challengeInput.set(message, 64);
+    const challenge = bytesToBigInt(await bip340TaggedHash('BIP0340/challenge', challengeInput)) % SECP256K1_N;
+
+    const sG = scalarMultiplyCurve(s, SECP256K1_G);
+    const minusEP = scalarMultiplyCurve((SECP256K1_N - challenge) % SECP256K1_N, publicKey);
+    const point = jacobianToAffine(jacobianAdd(sG, minusEP));
+    return Boolean(point && (point.y & 1n) === 0n && point.x === r);
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyNostrEvent(event) {
+  if (!event || typeof event !== 'object' || Array.isArray(event) ||
+      !/^[a-f0-9]{64}$/.test(event.pubkey || '') ||
+      !/^[a-f0-9]{64}$/.test(event.id || '') ||
+      !/^[a-f0-9]{128}$/.test(event.sig || '') ||
+      !Number.isSafeInteger(event.created_at) || event.created_at < 0 ||
+      !Number.isSafeInteger(event.kind) || event.kind < 0 ||
+      typeof event.content !== 'string' ||
+      !Array.isArray(event.tags) ||
+      event.tags.some((tag) => !Array.isArray(tag) || tag.some((value) => typeof value !== 'string'))) return false;
+
+  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
+  const calculatedId = await sha256Hex(new TextEncoder().encode(serialized));
+  if (calculatedId !== event.id) return false;
+  return verifySchnorrSignature(event.id, event.sig, event.pubkey);
+}
+
 const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 
 function bech32Polymod(values) {
