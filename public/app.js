@@ -1,0 +1,666 @@
+import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId } from './core.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization } from './blossom.js';
+
+const $ = (selector) => document.querySelector(selector);
+const STORAGE_KEY = 'open-knowledge-vault.catalog.v1';
+const SETTINGS_KEY = 'open-knowledge-vault.settings.v1';
+const DB_NAME = 'open-knowledge-vault-files';
+const DB_STORE = 'objects';
+let records = [];
+let activeFilter = 'all';
+let settings = { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault' };
+let editingRecordId = null;
+let toastTimer;
+
+function showToast(message, type = 'success') {
+  const toast = $('#toast');
+  toast.textContent = message;
+  toast.classList.toggle('error', type === 'error');
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 4200);
+}
+
+function safeText(value) {
+  return String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim();
+}
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(DB_STORE)) database.createObjectStore(DB_STORE, { keyPath: 'recordId' });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open local file storage.'));
+  });
+}
+
+async function withObjectStore(mode, callback) {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(DB_STORE, mode);
+    const store = transaction.objectStore(DB_STORE);
+    let result;
+    try { result = callback(store); } catch (error) { reject(error); database.close(); return; }
+    transaction.oncomplete = () => { database.close(); resolve(result?.result); };
+    transaction.onerror = () => { database.close(); reject(transaction.error || new Error('Local file operation failed.')); };
+    transaction.onabort = () => { database.close(); reject(transaction.error || new Error('Local file operation was aborted.')); };
+  });
+}
+
+async function saveLocalFile(recordId, file) {
+  await withObjectStore('readwrite', (store) => store.put({
+    recordId,
+    blob: file,
+    fileName: file.name,
+    size: file.size,
+    type: file.type || 'application/octet-stream',
+  }));
+}
+
+async function getLocalFile(recordId) {
+  return withObjectStore('readonly', (store) => store.get(recordId));
+}
+
+async function removeLocalFile(recordId) {
+  return withObjectStore('readwrite', (store) => store.delete(recordId));
+}
+
+function catalogSnapshot() {
+  return {
+    schemaVersion: CATALOG_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    records: records.map((record) => ({ ...record })),
+  };
+}
+
+function saveCatalog() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(catalogSnapshot()));
+    render();
+    return true;
+  } catch (error) {
+    showToast(`Could not save catalogue metadata in this browser: ${error.message}. Export a backup and free browser storage.`, 'error');
+    return false;
+  }
+}
+
+async function loadCatalog() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      records = normalizeCatalog(JSON.parse(saved)).records;
+      return;
+    } catch (error) {
+      console.warn('Saved catalogue could not be loaded; the stored value was left untouched for recovery.', error);
+      showToast('Saved catalogue could not be read. Import a backup or export the stored data before clearing browser storage.', 'error');
+      return;
+    }
+  }
+  try {
+    const response = await fetch('/catalog.json', { cache: 'no-store' });
+    if (response.ok) {
+      const imported = normalizeCatalog(await response.json());
+      records = imported.records;
+    }
+  } catch (error) {
+    console.info('No published catalogue snapshot was available.', error);
+  }
+  saveCatalog();
+}
+
+function loadSettings() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    return {
+      servers: Array.isArray(stored.servers) ? stored.servers : [],
+      relays: Array.isArray(stored.relays) ? stored.relays : [],
+      siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
+      siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
+    };
+  } catch {
+    return { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault' };
+  }
+}
+
+function openDialog(id) {
+  const dialog = document.getElementById(id);
+  if (dialog && !dialog.open) dialog.showModal();
+}
+
+function closeDialog(id) {
+  document.getElementById(id)?.close();
+}
+
+function openRecordDialog(record = null) {
+  const form = $('#recordForm');
+  form.reset();
+  editingRecordId = record?.id || null;
+  $('#recordDialogTitle').textContent = record ? 'Edit catalogue record' : 'New catalogue record';
+  form.elements.title.value = record?.title || '';
+  form.elements.authors.value = (record?.authors || []).join('; ');
+  form.elements.year.value = record?.year || '';
+  form.elements.identifier.value = record?.identifier || '';
+  form.elements.sourceUrl.value = record?.sourceUrl || '';
+  form.elements.license.value = record?.license || 'unknown';
+  form.elements.rightsEvidence.value = record?.rightsEvidence || '';
+  form.elements.notes.value = record?.notes || '';
+  form.elements.distributionAllowed.checked = record?.distributionAllowed === true;
+  const fileHelp = form.querySelector('.file-field small');
+  fileHelp.textContent = record?.fileHash
+    ? `Current file: ${record.fileName || 'attached object'} · SHA-256 ${record.fileHash.slice(0, 12)}… Leave empty to keep it; selecting a file replaces it.`
+    : 'Optional. Binary upload is blocked until rights are explicitly attested.';
+  openDialog('recordDialog');
+}
+
+function setText(selector, value) {
+  const element = $(selector);
+  if (element) element.textContent = value;
+}
+
+function setNetworkIndicator(value) {
+  const element = $('.network-indicator');
+  if (!element) return;
+  const dot = document.createElement('i');
+  element.replaceChildren(dot, document.createTextNode(` ${value}`));
+}
+
+function makeTag(text, className = '') {
+  const tag = document.createElement('span');
+  tag.className = `tag ${className}`.trim();
+  tag.textContent = text;
+  return tag;
+}
+
+function makeAction(label, symbol, recordId, action, extraClass = '') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `mini-action ${extraClass}`.trim();
+  button.dataset.action = action;
+  button.dataset.id = recordId;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.textContent = symbol;
+  return button;
+}
+
+function recordMatches(record, query) {
+  const haystack = [record.title, ...(record.authors || []), record.identifier, record.year, record.notes, record.sourceUrl, record.rightsEvidence, record.fileName, record.fileHash]
+    .join(' ').toLowerCase();
+  return haystack.includes(query.toLowerCase());
+}
+
+function visibleRecords() {
+  const query = $('#searchInput').value.trim();
+  return records.filter((record) => {
+    if (query && !recordMatches(record, query)) return false;
+    if (activeFilter === 'cleared' && !canDistribute(record)) return false;
+    if (activeFilter === 'metadata' && record.fileHash) return false;
+    if (activeFilter === 'replicated' && !(record.replicas || []).length) return false;
+    return true;
+  });
+}
+
+function renderMetrics() {
+  const cleared = records.filter(canDistribute).length;
+  const replicas = records.reduce((sum, record) => sum + (record.replicas || []).filter((replica) => replica.verifiedAt > 0).length, 0);
+  setText('#metricRecords', String(records.length));
+  setText('#metricFiles', String(records.filter((record) => record.fileHash && canDistribute(record)).length));
+  setText('#metricReplicas', String(replicas));
+  setText('#countAll', String(records.length));
+  setText('#countCleared', String(cleared));
+  setText('#countMetadata', String(records.filter((record) => !record.fileHash).length));
+  setText('#countReplicated', String(records.filter((record) => (record.replicas || []).some((replica) => replica.verifiedAt > 0)).length));
+}
+
+function renderRecord(record) {
+  const card = document.createElement('article');
+  card.className = 'record-card';
+
+  const primary = document.createElement('div');
+  const title = document.createElement('h3');
+  title.className = 'record-title';
+  title.textContent = record.title;
+  const subtitle = document.createElement('p');
+  subtitle.className = 'record-subtitle';
+  const authors = (record.authors || []).join(', ') || 'Author not specified';
+  subtitle.textContent = `${authors}${record.year ? ` · ${record.year}` : ''}${record.identifier ? ` · ${record.identifier}` : ''}`;
+  const tags = document.createElement('div');
+  tags.className = 'record-tags';
+  tags.append(makeTag(LICENSES[record.license] || 'Unknown rights', canDistribute(record) ? 'lime' : 'warn'));
+  tags.append(makeTag(canDistribute(record) ? 'REDISTRIBUTION ATTESTED' : 'METADATA ONLY'));
+  if (record.fileHash) tags.append(makeTag(`SHA-256 ${record.fileHash.slice(0, 10)}…`));
+  primary.append(title, subtitle, tags);
+  if (record.sourceUrl || record.rightsEvidence) {
+    const links = document.createElement('div');
+    links.className = 'record-links';
+    for (const [label, href] of [['Open source ↗', record.sourceUrl], ['Rights evidence ↗', record.rightsEvidence]]) {
+      if (!href) continue;
+      const link = document.createElement('a');
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = label;
+      links.append(link);
+    }
+    primary.append(links);
+  }
+
+  const fileMeta = document.createElement('div');
+  fileMeta.className = 'record-meta';
+  const fileLabel = document.createElement('small');
+  fileLabel.textContent = 'OBJECT';
+  const fileValue = document.createElement('strong');
+  fileValue.textContent = record.fileHash ? (record.fileName || 'Attached file') : 'No binary attached';
+  fileMeta.append(fileLabel, fileValue);
+
+  const replicaMeta = document.createElement('div');
+  replicaMeta.className = 'record-meta';
+  const replicaLabel = document.createElement('small');
+  replicaLabel.textContent = 'VERIFIED REPLICAS';
+  const replicaValue = document.createElement('strong');
+  const verifiedReplicaCount = (record.replicas || []).filter((replica) => replica.verifiedAt > 0).length;
+  replicaValue.textContent = `${verifiedReplicaCount} / ${settings.servers.length || '—'} servers`;
+  replicaMeta.append(replicaLabel, replicaValue);
+
+  const actions = document.createElement('div');
+  actions.className = 'record-actions';
+  actions.append(makeAction('Edit record', '✎', record.id, 'edit'));
+  if (record.fileHash) {
+    actions.append(makeAction('Verify SHA-256 integrity', '✓', record.id, 'verify'));
+    actions.append(makeAction('Download local file', '↓', record.id, 'download'));
+    actions.append(makeAction('Replicate to Blossom', '◈', record.id, 'replicate'));
+  }
+  actions.append(makeAction('Remove record', '×', record.id, 'delete', 'danger'));
+
+  card.append(primary, fileMeta, replicaMeta, actions);
+  return card;
+}
+
+function render() {
+  renderMetrics();
+  const list = $('#recordsList');
+  list.replaceChildren();
+  const visible = visibleRecords();
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    const symbol = document.createElement('div');
+    symbol.className = 'empty-symbol';
+    symbol.textContent = records.length ? '⌕' : '＋';
+    const heading = document.createElement('h3');
+    heading.textContent = records.length ? 'No matching records' : 'No records yet';
+    const description = document.createElement('p');
+    description.textContent = records.length
+      ? 'Try another search or filter.'
+      : 'Start with public-domain or openly licensed material. Metadata can be catalogued separately; binary files require an explicit redistribution rights attestation.';
+    empty.append(symbol, heading, description);
+    if (!records.length) {
+      const button = document.createElement('button');
+      button.className = 'button button-primary';
+      button.id = 'emptyAdd';
+      button.textContent = 'Create your first record';
+      button.addEventListener('click', () => openDialog('recordDialog'));
+      empty.append(button);
+    }
+    list.append(empty);
+    return;
+  }
+  visible.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  visible.forEach((record) => list.append(renderRecord(record)));
+}
+
+function downloadJson(snapshot, filename) {
+  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function splitLines(value) {
+  return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+async function handleRecordSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const file = data.get('file');
+  const rights = data.get('license');
+  const distributionAllowed = data.get('distributionAllowed') === 'on';
+  const existing = editingRecordId ? records.find((item) => item.id === editingRecordId) : null;
+  const id = existing?.id || crypto.randomUUID();
+  const hasNewFile = file instanceof File && file.size > 0;
+  let fileHash = existing?.fileHash || '';
+
+  if (hasNewFile) {
+    if (!canDistribute({ license: rights, distributionAllowed })) {
+      showToast('File attachment blocked: select an appropriate rights basis and explicitly attest to redistribution rights.', 'error');
+      return;
+    }
+    fileHash = await sha256Hex(file);
+  }
+
+  const record = {
+    ...(existing || {}),
+    id,
+    title: safeText(data.get('title')).slice(0, 500),
+    authors: safeText(data.get('authors')).split(';').map((author) => author.trim()).filter(Boolean).slice(0, 50),
+    year: safeText(data.get('year')).slice(0, 20),
+    identifier: safeText(data.get('identifier')).slice(0, 200),
+    sourceUrl: safeText(data.get('sourceUrl')).slice(0, 2000),
+    license: rights,
+    rightsEvidence: safeText(data.get('rightsEvidence')).slice(0, 2000),
+    distributionAllowed,
+    notes: safeText(data.get('notes')).slice(0, 4000),
+    fileName: hasNewFile ? file.name : (existing?.fileName || ''),
+    fileSize: hasNewFile ? file.size : (existing?.fileSize ?? null),
+    mimeType: hasNewFile ? (file.type || 'application/octet-stream') : (existing?.mimeType || ''),
+    fileHash,
+    replicas: hasNewFile ? [] : (existing?.replicas || []),
+    createdAt: existing?.createdAt || Date.now(),
+    updatedAt: Date.now(),
+  };
+  const validation = validateRecord(record);
+  if (!validation.valid) {
+    showToast(validation.errors.join(' '), 'error');
+    return;
+  }
+  try {
+    Object.assign(record, normalizeCatalog({ schemaVersion: CATALOG_SCHEMA_VERSION, records: [record] }).records[0]);
+  } catch (error) {
+    showToast(error.message || 'Check the source and rights-evidence URLs.', 'error');
+    return;
+  }
+
+  if (hasNewFile) {
+    try { await saveLocalFile(id, file); }
+    catch (error) { showToast(`Could not save the selected file locally: ${error.message}`, 'error'); return; }
+  }
+  if (existing) records = records.map((item) => item.id === id ? record : item);
+  else records.push(record);
+  const saved = saveCatalog();
+  if (!saved) return;
+  form.reset();
+  editingRecordId = null;
+  closeDialog('recordDialog');
+  showToast(hasNewFile ? 'Record saved and file fingerprinted locally.' : existing ? 'Catalogue record updated.' : 'Metadata record saved locally.');
+}
+
+async function verifyRecord(record) {
+  if (!record.fileHash) throw new Error('This record has no attached file.');
+  const local = await getLocalFile(record.id);
+  let localVerified = false;
+  if (local?.blob) {
+    const hash = await sha256Hex(local.blob);
+    if (hash !== record.fileHash) throw new Error('The local file does not match the stored SHA-256 digest.');
+    localVerified = true;
+  }
+  const verified = [];
+  for (const replica of record.replicas || []) {
+    const server = replica.server;
+    try {
+      const response = await fetch(`${server}/${record.fileHash}`, { cache: 'no-store' });
+      if (!response.ok) continue;
+      const hash = await sha256Hex(await response.arrayBuffer());
+      if (hash === record.fileHash) verified.push({ server, verifiedAt: Date.now() });
+    } catch { /* An unreachable replica is not counted. */ }
+  }
+  record.replicas = verified;
+  saveCatalog();
+  if (!localVerified && !verified.length) throw new Error('No local file or reachable remote replica could be verified.');
+  return `${localVerified ? 'Local file verified. ' : ''}${verified.length} remote replica(s) re-verified.`;
+}
+
+async function replicateRecord(record) {
+  if (!canDistribute(record)) throw new Error('Redistribution is blocked until rights are explicitly attested.');
+  if (!settings.servers.length) throw new Error('Configure one or more Blossom servers first.');
+  const stored = await getLocalFile(record.id);
+  if (!stored?.blob) throw new Error('The original file is not present in this browser. Re-attach it from a trusted source.');
+  const actualHash = await sha256Hex(stored.blob);
+  if (actualHash !== record.fileHash) throw new Error('Local file integrity check failed; upload stopped.');
+  const provider = getNostrExtension();
+  const authorization = await createUploadAuthorization(provider, settings.servers, [record.fileHash]);
+  const results = await Promise.allSettled(settings.servers.map((server) => uploadBlob(server, stored.blob, provider, { authorization })));
+  const verified = results.filter((result) => result.status === 'fulfilled').map((result) => result.value.server);
+  if (!verified.length) throw new Error(results.map((result) => result.status === 'rejected' ? result.reason.message : '').filter(Boolean).join(' '));
+  const merged = new Map((record.replicas || []).map((replica) => [replica.server, replica]));
+  for (const server of verified) merged.set(server, { server, verifiedAt: Date.now() });
+  record.replicas = [...merged.values()];
+  saveCatalog();
+  const failed = results.length - verified.length;
+  return `Verified ${verified.length} replica(s)${failed ? `; ${failed} server(s) failed` : ''}.`;
+}
+
+async function handleRecordAction(event) {
+  const button = event.target.closest('button[data-action]');
+  if (!button) return;
+  const record = records.find((item) => item.id === button.dataset.id);
+  if (!record) return;
+  const action = button.dataset.action;
+  button.disabled = true;
+  try {
+    if (action === 'edit') {
+      openRecordDialog(record);
+    } else if (action === 'delete') {
+      if (!confirm(`Remove “${record.title}” from this browser's catalogue? This does not delete remote replicas.`)) return;
+      records = records.filter((item) => item.id !== record.id);
+      await removeLocalFile(record.id);
+      saveCatalog();
+      showToast('Record removed locally. Remote replicas were not deleted.');
+    } else if (action === 'verify') {
+      showToast(await verifyRecord(record));
+    } else if (action === 'download') {
+      const stored = await getLocalFile(record.id);
+      if (!stored?.blob) throw new Error('No local copy is attached. Download the file from a trusted replica instead.');
+      const url = URL.createObjectURL(stored.blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = stored.fileName || record.fileName || 'preserved-file';
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } else if (action === 'replicate') {
+      showToast('Uploading and verifying replicas…');
+      showToast(await replicateRecord(record));
+    }
+  } catch (error) {
+    showToast(error.message || 'The operation failed.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function populateSettingsForm() {
+  const form = $('#settingsForm');
+  form.elements.servers.value = settings.servers.join('\n');
+  form.elements.relays.value = settings.relays.join('\n');
+  form.elements.siteId.value = settings.siteId;
+  form.elements.siteTitle.value = settings.siteTitle;
+}
+
+function handleSettingsSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const serverValues = splitLines(form.elements.servers.value);
+  const relayValues = splitLines(form.elements.relays.value);
+  const siteId = form.elements.siteId.value.trim();
+  const siteTitle = safeText(form.elements.siteTitle.value).slice(0, 100);
+  if (!validateNamedSiteId(siteId)) {
+    showToast('The Nsite identifier must be 1–13 lowercase letters, digits or hyphens, and cannot end in a hyphen.', 'error');
+    return;
+  }
+  for (const server of serverValues) {
+    try {
+      const url = new URL(server);
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
+        showToast(`Invalid Blossom server origin: ${server}`, 'error');
+        return;
+      }
+    } catch {
+      showToast(`Invalid Blossom server origin: ${server}`, 'error');
+      return;
+    }
+  }
+  for (const relay of relayValues) {
+    try {
+      const url = new URL(relay);
+      if (url.protocol !== 'wss:' && url.protocol !== 'ws:') {
+        showToast(`Invalid relay URL: ${relay}`, 'error');
+        return;
+      }
+    } catch {
+      showToast(`Invalid relay URL: ${relay}`, 'error');
+      return;
+    }
+  }
+  settings = { servers: [...new Set(serverValues)], relays: [...new Set(relayValues)], siteId, siteTitle };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK CONFIGURED' : 'LOCAL WORKSPACE');
+  closeDialog('settingsDialog');
+  render();
+  showToast('Network configuration saved in this browser.');
+}
+
+async function prepareNsiteAssets() {
+  const staticPaths = [
+    ['/index.html', 'text/html; charset=utf-8'],
+    ['/styles.css', 'text/css; charset=utf-8'],
+    ['/core.js', 'text/javascript; charset=utf-8'],
+    ['/blossom.js', 'text/javascript; charset=utf-8'],
+    ['/app.js', 'text/javascript; charset=utf-8'],
+    ['/sw.js', 'text/javascript; charset=utf-8'],
+  ];
+  const assets = await Promise.all(staticPaths.map(async ([path, type]) => {
+    const response = await fetch(path, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Could not read site asset ${path} (${response.status}).`);
+    return { path, blob: new Blob([await response.arrayBuffer()], { type }) };
+  }));
+  const catalog = new Blob([JSON.stringify(catalogSnapshot(), null, 2)], { type: 'application/json' });
+  assets.push({ path: '/catalog.json', blob: catalog });
+  const manifest = new Blob([JSON.stringify({ name: 'Open Knowledge Vault', short_name: 'Knowledge Vault', start_url: '/', display: 'standalone', background_color: '#101210', theme_color: '#101210', icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }] }, null, 2)], { type: 'application/manifest+json' });
+  assets.push({ path: '/manifest.webmanifest', blob: manifest });
+  const iconResponse = await fetch('/favicon.svg', { cache: 'no-store' });
+  if (iconResponse.ok) assets.push({ path: '/favicon.svg', blob: await iconResponse.blob() });
+  return assets;
+}
+
+async function runNsitePublication() {
+  const resultElement = $('#publishResult');
+  const button = $('#publishButton');
+  const prereq = $('#publishPrereq');
+  resultElement.hidden = false;
+  resultElement.classList.remove('error');
+  resultElement.textContent = 'Preparing file hashes…';
+  button.disabled = true;
+  try {
+    if (!settings.servers.length || !settings.relays.length) throw new Error('Configure at least one Blossom server and one Nostr relay in Network Configuration.');
+    const attached = records.filter((record) => record.fileHash);
+    for (const record of attached) {
+      await verifyRecord(record);
+      if (!(record.replicas || []).length) throw new Error(`“${record.title}” has no currently reachable replica. Replicate it successfully before publishing the public catalogue.`);
+    }
+    const provider = getNostrExtension();
+    resultElement.textContent = 'Preparing static site and catalogue snapshot…';
+    const assets = await prepareNsiteAssets();
+    resultElement.textContent = `Uploading and verifying ${assets.length} site assets…`;
+    const result = await publishNsite({
+      provider,
+      serverValues: settings.servers,
+      relayValues: settings.relays,
+      assets,
+      siteId: settings.siteId,
+      title: settings.siteTitle,
+      description: 'Independent rights-aware catalogue for public-domain, openly licensed and explicitly authorized works.',
+      source: 'https://github.com/SIP-01/Open-Knowledge-Vault',
+    });
+    resultElement.textContent = `PUBLISHED · NIP-5A named site\nManifest · kind 35128 · d=${settings.siteId}\n${result.event.id}\nSnapshot · kind 5128\n${result.snapshot.id}\n\nSite assets read-back verified: ${result.assets.length}\nBlossom hints: ${result.serverHints.join(', ')}\nRelays acknowledged: ${result.relays.map((relay) => relay.relay).join(', ')}\n\nBoth signed events are ready to copy from this browser session.`;
+    const copy = document.createElement('button');
+    copy.className = 'button button-small button-outline';
+    copy.type = 'button';
+    copy.textContent = 'Copy manifest + snapshot JSON';
+    copy.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(JSON.stringify({ manifest: result.event, snapshot: result.snapshot }, null, 2));
+      showToast('Both signed Nsite events copied.');
+    });
+    resultElement.append(document.createElement('br'), copy);
+    setText('#metricStatus', 'PUBLISHED');
+    setText('#metricStatusCaption', 'Nsite manifest acknowledged by relay(s)');
+    prereq.textContent = 'The site snapshot is published. Later edits require another publication.';
+  } catch (error) {
+    resultElement.classList.add('error');
+    resultElement.textContent = error.message || 'Nsite publication failed.';
+    showToast(error.message || 'Nsite publication failed.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function wireEvents() {
+  $('#addOpen').addEventListener('click', () => openRecordDialog());
+  $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
+  $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
+  $('#recordForm').addEventListener('submit', handleRecordSubmit);
+  $('#settingsForm').addEventListener('submit', handleSettingsSubmit);
+  $('#publishButton').addEventListener('click', runNsitePublication);
+  $('#recordsList').addEventListener('click', handleRecordAction);
+  $('#searchInput').addEventListener('input', render);
+  document.querySelectorAll('[data-filter]').forEach((button) => {
+    button.addEventListener('click', () => {
+      activeFilter = button.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach((item) => {
+        item.classList.toggle('active', item === button);
+        item.setAttribute('aria-pressed', String(item === button));
+      });
+      render();
+    });
+  });
+  $('#importOpen').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const imported = normalizeCatalog(JSON.parse(await file.text()));
+      const byId = new Map(records.map((record) => [record.id, record]));
+      for (const record of imported.records) byId.set(record.id, record);
+      records = [...byId.values()];
+      saveCatalog();
+      showToast(`Imported ${imported.records.length} catalogue record(s). File bytes are not included in JSON exports.`);
+    } catch (error) {
+      showToast(error.message || 'Could not import this catalogue file.', 'error');
+    } finally {
+      event.target.value = '';
+    }
+  });
+  $('#exportButton').addEventListener('click', () => {
+    downloadJson(catalogSnapshot(), `open-knowledge-vault-${new Date().toISOString().slice(0, 10)}.json`);
+    showToast('Catalogue metadata exported. Binary objects are stored separately.');
+  });
+  document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => closeDialog(button.dataset.close)));
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  });
+}
+
+async function init() {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('/sw.js').catch((error) => console.info('Offline cache was not registered.', error));
+  }
+  settings = loadSettings();
+  await loadCatalog();
+  wireEvents();
+  render();
+  populateSettingsForm();
+  setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK CONFIGURED' : 'LOCAL WORKSPACE');
+}
+
+init().catch((error) => {
+  console.error(error);
+  showToast(`Application initialization failed: ${error.message}`, 'error');
+});
