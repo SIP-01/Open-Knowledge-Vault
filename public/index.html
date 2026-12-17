@@ -58,6 +58,7 @@
           <select id="discoveryProvider" aria-label="Metadata provider">
             <option value="openalex">OpenAlex · CC0 metadata</option>
             <option value="crossref">Crossref · scholarly metadata</option>
+            <option value="project-gutenberg">Project Gutenberg · public-domain candidates</option>
           </select>
         </label>
         <label class="discovery-query"><span class="visually-hidden">Search query</span>
@@ -67,7 +68,7 @@
       </form>
       <div class="discovery-info"><span id="discoveryStatus">Search public bibliographic metadata without copying full-text files.</span><span id="discoveryCount"></span></div>
       <div class="discovery-results" id="discoveryResults"></div>
-      <div class="discovery-more-wrap"><button class="button button-outline button-small" id="discoveryMore" type="button" hidden>Load more results ↓</button></div>
+      <div class="discovery-more-wrap"><button class="button button-outline button-small" id="discoveryImportPage" type="button" hidden>＋ Import this page</button><button class="button button-outline button-small" id="discoveryMore" type="button" hidden>Load more results ↓</button></div>
       <p class="discovery-legal">Metadata reuse and work redistribution are separate questions. Imported results are always metadata-only; an open-access link is not proof of permission to mirror the file.</p>
     </section>
 
@@ -138,6 +139,16 @@
         <label class="field">Nsite identifier <small>1–13 lowercase characters</small><input name="siteId" maxlength="13" value="vault" required /></label>
         <label class="field">Nsite title<input name="siteTitle" maxlength="100" value="Open Knowledge Vault" required /></label>
       </div>
+      <section class="setup-panel" aria-labelledby="nsiteSetupTitle">
+        <div class="setup-head"><div><p class="eyebrow">04 / PRE-FLIGHT</p><h3 id="nsiteSetupTitle">Nsite readiness</h3></div><span class="setup-state" id="nsiteSetupState">NOT CHECKED</span></div>
+        <p class="setup-description">Run read-only checks before publication. This does not sign, upload, publish or change your Nostr relay/server lists.</p>
+        <div class="setup-results" id="nsiteSetupResults">
+          <div class="setup-row"><span class="setup-mark">01</span><div><strong>NIP-07 signer</strong><small>Checks that an extension is unlocked and can return your public key.</small></div><span class="setup-status">Pending</span></div>
+          <div class="setup-row"><span class="setup-mark">02</span><div><strong>Blossom storage</strong><small>Checks read access and whether BUD-13 path uploads are advertised.</small></div><span class="setup-status">Pending</span></div>
+          <div class="setup-row"><span class="setup-mark">03</span><div><strong>Nostr relays</strong><small>Checks WebSocket handshakes only; no test event is published.</small></div><span class="setup-status">Pending</span></div>
+        </div>
+        <button class="button button-outline button-small" id="checkNsiteSetup" type="button">Run read-only setup check ↗</button>
+      </section>
       <div class="dialog-foot"><p>Settings stay in this browser.</p><button class="button button-primary" type="submit">Save configuration <span aria-hidden="true">→</span></button></div>
     </form>
   </dialog>
