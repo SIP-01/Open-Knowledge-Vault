@@ -29,6 +29,7 @@ async function signedEvent(unsigned) {
 }
 
 const signer = { signEvent: signedEvent };
+const TEST_NOW = Math.floor(Date.now() / 1000) - 60;
 const blob = new Blob(['vault-payload'], { type: 'text/plain' });
 
 function jsonResponse(value, status = 200) {
@@ -290,7 +291,7 @@ test('NIP-11 fetch maps the relay WebSocket URL to HTTPS and returns safe displa
   assert.equal(info.source, 'self-reported NIP-11');
 });
 
-async function makeBuds03Event(keyIndex, tags, createdAt = 2_000_000_000) {
+async function makeBuds03Event(keyIndex, tags, createdAt = TEST_NOW) {
   return makeSignedEvent({ kind: 10063, created_at: createdAt, content: '', tags }, keyIndex);
 }
 
@@ -391,7 +392,7 @@ test('BUD-03 discovery rejects an event whose id does not match its signed field
 });
 
 
-async function makeNip65Event(keyIndex, tags, createdAt = 2_000_000_000) {
+async function makeNip65Event(keyIndex, tags, createdAt = TEST_NOW) {
   return makeSignedEvent({ kind: 10002, created_at: createdAt, content: '', tags }, keyIndex);
 }
 
@@ -470,7 +471,7 @@ test('NIP-65 discovery separates read and write relay roles from both-marker and
     ['r', 'wss://write.example', 'write'],
     ['r', 'wss://both.example'],
     ['r', 'ws://insecure.example', 'write'],
-  ], 2_000_000_010);
+  ], TEST_NOW + 10);
   class RoleSocket {
     constructor() {
       this.listeners = new Map();
@@ -493,13 +494,13 @@ test('NIP-65 discovery separates read and write relay roles from both-marker and
   assert.deepEqual(result.readRelays, ['wss://read.example/', 'wss://both.example/']);
   assert.deepEqual(result.writeRelays, ['wss://write.example/', 'wss://both.example/']);
   assert.deepEqual(result.bothRelays, ['wss://both.example/']);
-  assert.equal(result.createdAt, 2_000_000_010);
+  assert.equal(result.createdAt, TEST_NOW + 10);
 });
 
 test('NIP-65 discovery chooses the newest valid replaceable event from one relay', async () => {
   const pubkey = 'a'.repeat(64);
-  const older = await makeNip65Event(1, [['r', 'wss://old.example', 'write']], 2_000_000_000);
-  const newer = await makeNip65Event(1, [['r', 'wss://new.example', 'write']], 2_000_000_010);
+  const older = await makeNip65Event(1, [['r', 'wss://old.example', 'write']], TEST_NOW);
+  const newer = await makeNip65Event(1, [['r', 'wss://new.example', 'write']], TEST_NOW + 10);
   class NewestSocket {
     constructor() {
       this.listeners = new Map();
@@ -526,12 +527,12 @@ test('NIP-65 discovery chooses the newest valid replaceable event from one relay
 
 test('NIP-66 directory discovery returns unique secure relay candidates with monitor metadata', async () => {
   const eventA = await makeSignedEvent({
-    kind: 30166, created_at: 2_000_000_100,
+    kind: 30166, created_at: TEST_NOW + 100,
     content: JSON.stringify({ name: 'Relay One', software: 'strfry', version: '1.0' }),
     tags: [['d', 'wss://relay-one.example'], ['n', 'clearnet'], ['rtt-open', '42'], ['rtt-read', '50'], ['rtt-write', '70'], ['T', 'Public'], ['R', '!payment'], ['N', '65']],
   }, 1);
   const eventB = await makeSignedEvent({
-    kind: 30166, created_at: 2_000_000_110, content: '',
+    kind: 30166, created_at: TEST_NOW + 110, content: '',
     tags: [['d', 'wss://relay-one.example/'], ['n', 'clearnet'], ['rtt-open', '38'], ['N', '65']],
   }, 2);
   class DirectorySocket {
