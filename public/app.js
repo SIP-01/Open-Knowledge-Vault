@@ -275,6 +275,9 @@ async function processNip55Callback() {
     try {
       await verifyNip55SignedEvent(event, pending.unsigned);
       saveNip55CompletedEvent({ state, unsigned: pending.unsigned, event, createdAt: Date.now() });
+      accountConnected = true;
+      persistRememberedAccount();
+      renderAccountState();
       localStorage.removeItem(NIP55_PENDING_KEY);
       history.replaceState(null, '', location.pathname + location.hash);
       showToast('Amber approved the signing request. Return to the action and press it again to continue.');
@@ -294,8 +297,10 @@ async function requireCurrentIdentity(preferredMode = '') {
   const pubkey = await signer.getPublicKey();
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid 64-character public key.');
   const signerMode = preferredMode || (signer === window.nostr ? 'nip07' : (nostrAccount?.signerMode || 'nip07'));
+  const wasConnected = accountConnected && nostrAccount?.pubkey === pubkey && nostrAccount?.signerMode === signerMode;
   nostrAccount = { pubkey, npub: encodeNpub(pubkey), signerMode, connectedAt: Date.now() };
-  accountConnected = true;
+  // Amber's remembered pubkey is a local identity hint, not proof the Android signer is currently reachable.
+  accountConnected = signerMode === 'nip55' ? wasConnected : true;
   persistRememberedAccount();
   renderAccountState();
   return { signer, pubkey };
