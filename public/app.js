@@ -1192,9 +1192,10 @@ function renderSetupResults(rows, state) {
 }
 
 async function discoveryBootstrapRelays(form) {
+  // A user's replaceable account and server-list events may be published on either role.
   return [...new Set([
     ...splitLines(form.elements.readRelays.value),
-    ...(!splitLines(form.elements.readRelays.value).length ? splitLines(form.elements.relays.value) : []),
+    ...splitLines(form.elements.relays.value),
   ])];
 }
 
