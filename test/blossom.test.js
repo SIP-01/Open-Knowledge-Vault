@@ -589,6 +589,35 @@ test('NIP-65 discovery chooses the newest valid replaceable event from one relay
   assert.equal(result.eventId, newer.id);
 });
 
+test('NIP-65 replaceable-list selection uses the lowest event ID when timestamps tie', async () => {
+  const oldestId = await makeNip65Event(1, [['r', 'wss://lexically-first.example', 'write']], TEST_NOW);
+  const laterId = await makeNip65Event(1, [['r', 'wss://lexically-second.example', 'write']], TEST_NOW);
+  const expected = [oldestId, laterId].sort((a, b) => a.id.localeCompare(b.id))[0];
+
+  class TieSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', laterId]) });
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', oldestId]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-relays']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) { for (const handler of this.listeners.get(type) || []) handler(payload); }
+    send() {}
+    close() {}
+  }
+  const selected = await fetchUserNip65RelayList('wss://bootstrap.example', testPubkey(1), { WebSocketImpl: TieSocket });
+  assert.equal(selected.eventId, expected.id);
+  assert.deepEqual(selected.writeRelays, expected.tags.map((tag) => tag[1] + '/'));
+});
+
 test('NIP-66 discovery preserves Tor candidates and rejects unsigned monitor reports', async () => {
   const eventA = await makeSignedEvent({
     kind: 30166, created_at: TEST_NOW + 100,
