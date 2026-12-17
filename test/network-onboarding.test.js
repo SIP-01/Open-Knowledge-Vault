@@ -28,6 +28,14 @@ test('saved empty server and relay lists stay empty instead of being repopulated
   assert.deepEqual(settings.relays, []);
 });
 
+
+test('unreadable saved settings never restore Blossom uploads or public write destinations', () => {
+  const settings = resolveNetworkSettings({}, { hasSavedSettings: true });
+  assert.deepEqual(settings.servers, []);
+  assert.deepEqual(settings.readRelays, STARTER_READ_RELAYS);
+  assert.deepEqual(settings.relays, []);
+});
+
 test('legacy saved relay settings remain available in both read and write roles', () => {
   const legacy = ['wss://relay.example'];
   const settings = resolveNetworkSettings({ relays: legacy }, { hasSavedSettings: true });
