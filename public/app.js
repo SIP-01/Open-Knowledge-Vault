@@ -1319,12 +1319,30 @@ async function discoverPublicRelays() {
       if (result.status !== 'fulfilled') continue;
       for (const candidate of result.value) {
         const previous = byUrl.get(candidate.url);
-        if (!previous || candidate.monitorCount > previous.monitorCount ||
-            (candidate.monitorCount === previous.monitorCount && candidate.lastReportedAt > previous.lastReportedAt)) {
-          byUrl.set(candidate.url, { ...candidate, sourceCount: (previous?.sourceCount || 0) + 1 });
-        } else {
-          previous.sourceCount = (previous.sourceCount || 0) + 1;
+        if (!previous) {
+          byUrl.set(candidate.url, {
+            ...candidate,
+            monitorPubkeys: [...(candidate.monitorPubkeys || [])],
+            sourceCount: 1,
+          });
+          continue;
         }
+        // Merge distinct, cryptographically verified monitor keys across directory sources.
+        const reporters = new Set([...(previous.monitorPubkeys || []), ...(candidate.monitorPubkeys || [])]);
+        const merged = {
+          ...previous,
+          monitorPubkeys: [...reporters],
+          monitorCount: reporters.size,
+          sourceCount: (previous.sourceCount || 1) + 1,
+        };
+        if (candidate.lastReportedAt > previous.lastReportedAt) {
+          Object.assign(merged, candidate, {
+            monitorPubkeys: [...reporters],
+            monitorCount: reporters.size,
+            sourceCount: (previous.sourceCount || 1) + 1,
+          });
+        }
+        byUrl.set(candidate.url, merged);
       }
     }
     const candidates = [...byUrl.values()].sort((left, right) =>
@@ -1342,6 +1360,20 @@ async function discoverPublicRelays() {
         const probe = await probeNostrRelay(candidate.url, { timeoutMs: 5000 });
         let nip11 = null;
         try { nip11 = await fetchNip11Info(candidate.url, { timeoutMs: 5000 }); } catch { /* NIP-11 may be blocked by CORS or disabled. */ }
+        const limitations = nip11?.limitation || {};
+        const requirements = candidate.requirements || [];
+        const requirementBlocksWrites = requirements.some((value) =>
+          !value.startsWith('!') && ['auth', 'writes', 'payment', 'pow'].includes(value));
+        const limitationBlocksWrites = limitations.auth_required === true ||
+          limitations.payment_required === true ||
+          limitations.restricted_writes === true ||
+          Number(limitations.min_pow_difficulty || 0) > 0;
+        const writeBlockers = [];
+        if (requirementBlocksWrites) writeBlockers.push('NIP-66 reports auth, restricted writes, payment or proof-of-work requirements');
+        if (limitations.auth_required) writeBlockers.push('NIP-11 requires authentication');
+        if (limitations.payment_required) writeBlockers.push('NIP-11 requires payment');
+        if (limitations.restricted_writes) writeBlockers.push('NIP-11 advertises restricted writes');
+        if (Number(limitations.min_pow_difficulty || 0) > 0) writeBlockers.push('NIP-11 requires proof of work');
         return {
           ...candidate,
           live: true,
@@ -1351,7 +1383,9 @@ async function discoverPublicRelays() {
           software: nip11?.software || candidate.software || '',
           version: nip11?.version || candidate.version || '',
           supportedNips: nip11?.supportedNips?.length ? nip11.supportedNips : candidate.supportedNips || [],
-          limitations: nip11?.limitation || {},
+          limitations,
+          writeDisabled: requirementBlocksWrites || limitationBlocksWrites,
+          writeBlockReason: writeBlockers.join('; '),
           nip11Source: nip11?.source || (candidate.nip11Source || 'NIP-66 monitor report only'),
         };
       } catch (error) {
