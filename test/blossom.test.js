@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from '../public/core.js';
-import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers } from '../public/blossom.js';
+import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays } from '../public/blossom.js';
 
 async function signedEvent(unsigned) {
   const event = { ...unsigned, pubkey: 'a'.repeat(64), id: '', sig: 'b'.repeat(128) };
@@ -320,6 +320,83 @@ test('BUD-03 discovery rejects an event whose id does not match its signed field
 
   await assert.rejects(
     () => fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidEventSocket }),
+    /event id does not match/i,
+  );
+});
+
+
+async function makeNip65Event(pubkey, tags, createdAt = 2_000_000_000) {
+  const event = { kind: 10002, pubkey, created_at: createdAt, content: '', tags, id: '', sig: 'b'.repeat(128) };
+  event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([
+    0, event.pubkey, event.created_at, event.kind, event.tags, event.content,
+  ])));
+  return event;
+}
+
+test('NIP-65 relay discovery suggests write and unmarked relays but skips read-only or invalid URLs', async () => {
+  const pubkey = 'a'.repeat(64);
+  const event = await makeNip65Event(pubkey, [
+    ['r', 'wss://write-one.example', 'write'],
+    ['r', 'wss://read-only.example', 'read'],
+    ['r', 'wss://both.example'],
+    ['r', 'wss://write-one.example/', 'write'],
+    ['r', 'ws://insecure.example', 'write'],
+    ['r', 'wss://user:pass@bad.example', 'write'],
+  ]);
+
+  class Nip65Socket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-relays']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    send() {}
+    close() {}
+  }
+
+  const relays = await fetchUserWriteRelays('wss://bootstrap.example', pubkey, { WebSocketImpl: Nip65Socket });
+  assert.deepEqual(relays, ['wss://write-one.example/', 'wss://both.example/']);
+});
+
+test('NIP-65 relay discovery rejects event IDs that do not match event fields', async () => {
+  const pubkey = 'a'.repeat(64);
+  const event = await makeNip65Event(pubkey, [['r', 'wss://relay.example', 'write']]);
+  event.id = 'f'.repeat(64);
+
+  class InvalidNip65Socket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-relays']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    send() {}
+    close() {}
+  }
+
+  await assert.rejects(
+    () => fetchUserWriteRelays('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidNip65Socket }),
     /event id does not match/i,
   );
 });
