@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from '../public/core.js';
-import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays, fetchUserNip65RelayList, discoverNip66Relays } from '../public/blossom.js';
+import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays, fetchUserNip65RelayList, discoverNip66Relays, fetchNip11Info, buildNip55RequestUri } from '../public/blossom.js';
 
 async function signedEvent(unsigned) {
   const event = { ...unsigned, pubkey: 'a'.repeat(64), id: '', sig: 'b'.repeat(128) };
@@ -221,6 +221,54 @@ test('Nsite relay preflight reports a connection that closes before opening', as
   await assert.rejects(() => probeNostrRelay('wss://relay.example', { WebSocketImpl: ClosedSocket }), /closed before the connection was established/i);
 });
 
+
+test('NIP-55 request builder encodes signer payload and HTTPS callback safely', () => {
+  const callbackUrl = 'https://vault.example/?nostr55_state=abc&nostr55_event=';
+  const event = { kind: 1, created_at: 2_000_000_000, tags: [], content: 'hello & goodbye' };
+  const uri = buildNip55RequestUri({
+    type: 'sign_event',
+    payload: JSON.stringify(event),
+    callbackUrl,
+    returnType: 'event',
+    compressionType: 'none',
+  });
+  assert.match(uri, /^nostrsigner:/);
+  const query = new URLSearchParams(uri.slice(uri.indexOf('?') + 1));
+  assert.equal(query.get('type'), 'sign_event');
+  assert.equal(query.get('callbackUrl'), callbackUrl);
+  assert.equal(query.get('returnType'), 'event');
+  assert.equal(decodeURIComponent(uri.slice('nostrsigner:'.length, uri.indexOf('?'))), JSON.stringify(event));
+  assert.throws(() => buildNip55RequestUri({ type: 'get_public_key', callbackUrl: 'http://localhost/callback' }), /HTTPS callback/i);
+  assert.throws(() => buildNip55RequestUri({ type: 'sign_event', callbackUrl, payload: '' }), /requires a serialized event/i);
+});
+
+test('NIP-11 fetch maps the relay WebSocket URL to HTTPS and returns safe display metadata', async () => {
+  let requestUrl = '';
+  let accept = '';
+  const info = await fetchNip11Info('wss://relay.example', {
+    fetchImpl: async (url, options) => {
+      requestUrl = String(url);
+      accept = options.headers.Accept;
+      return jsonResponse({
+        name: 'Example Relay',
+        description: '<unsafe html is rendered as text>',
+        software: 'strfry',
+        version: '1.2.3',
+        supported_nips: [1, 11, 65, 'bad'],
+        limitation: { auth_required: true },
+      });
+    },
+  });
+  assert.equal(requestUrl, 'https://relay.example/');
+  assert.match(accept, /application\\/nostr\\+json/);
+  assert.equal(info.name, 'Example Relay');
+  assert.equal(info.description, '<unsafe html is rendered as text>');
+  assert.equal(info.software, 'strfry');
+  assert.equal(info.version, '1.2.3');
+  assert.deepEqual(info.supportedNips, [1, 11, 65]);
+  assert.equal(info.limitation.auth_required, true);
+  assert.equal(info.source, 'self-reported NIP-11');
+});
 
 async function makeBuds03Event(pubkey, tags, createdAt = 2_000_000_000) {
   const event = { kind: 10063, pubkey, created_at: createdAt, content: '', tags, id: '', sig: 'b'.repeat(128) };
@@ -469,7 +517,8 @@ test('NIP-66 directory discovery returns unique secure relay candidates with mon
   const monitorB = await makeNip65Event('b'.repeat(64), [], 2_000_000_110);
   const eventA = {
     ...monitorA, kind: 30166,
-    tags: [['d', 'wss://relay-one.example'], ['n', 'clearnet'], ['rtt-open', '42'], ['N', '65']],
+    content: JSON.stringify({ name: 'Relay One', software: 'strfry', version: '1.0' }),
+    tags: [['d', 'wss://relay-one.example'], ['n', 'clearnet'], ['rtt-open', '42'], ['rtt-read', '50'], ['rtt-write', '70'], ['T', 'Public'], ['R', '!payment'], ['N', '65']],
   };
   const eventB = {
     ...monitorB, kind: 30166,
@@ -501,5 +550,10 @@ test('NIP-66 directory discovery returns unique secure relay candidates with mon
   assert.equal(result[0].url, 'wss://relay-one.example/');
   assert.equal(result[0].monitorCount, 2);
   assert.equal(result[0].rttOpenMs, 38);
+  assert.equal(result[0].rttReadMs, null);
   assert.deepEqual(result[0].supportedNips, [65]);
+  assert.deepEqual(result[0].relayTypes, []);
+  assert.equal(result[0].name, 'Relay One');
+  assert.equal(result[0].software, 'strfry');
+  assert.equal(result[0].version, '1.0');
 });
