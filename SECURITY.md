@@ -2,17 +2,26 @@
 
 ## Scope
 
-Open Knowledge Vault is a browser-first static application. It does not collect, store or transmit Nostr private keys. Signing is delegated to a NIP-07 browser extension. Catalogue metadata and local file blobs are stored in the user's browser until the user explicitly exports or uploads them.
+Open Knowledge Vault is a browser-first static application. Catalogue metadata and original file bytes are stored in the user's browser until explicitly exported or uploaded. Nostr event signing is delegated to a NIP-07 extension; the app never asks for an `nsec`.
 
 ## Reporting
 
-Please do not publish security-sensitive reports as public issues. Until a dedicated security contact is configured, contact the repository maintainers privately through the Git hosting provider's security advisory feature.
+Do not publish security-sensitive reports as public issues. Until a dedicated security contact is configured, contact the repository maintainers privately through GitHub's security advisory feature.
+
+## Security boundaries
+
+- Imported catalogue JSON is untrusted and must be normalized before it is used.
+- Public catalogue exports and Nsite snapshots must not contain credentials, private notes or personal data.
+- Only HTTPS Blossom origins are accepted; relay URLs must use WebSocket schemes.
+- Upload authorization is short-lived and scoped to explicit hashes and configured server hostnames.
+- A blob is not counted as replicated until read-back SHA-256 verification succeeds.
+- Rights attestations are user declarations, not legal determinations.
+- An imported replica claim is not proof of current availability; publication re-checks the referenced bytes.
 
 ## Operational guidance
 
-- Use HTTPS-only Blossom origins.
-- Configure only Blossom servers you operate or independently trust.
-- Use NIP-07 signing; never paste an `nsec` or private key into this application.
-- Treat a rights attestation as a user assertion, not a legal determination.
-- Review all imported JSON before publishing it to public relays.
-- Keep at least two independent verified replicas for important authorized objects.
+- Use Blossom servers you operate or independently trust.
+- Prefer multiple independent operators for important objects.
+- Review retention, deletion, storage quota and jurisdiction policies.
+- Keep independent catalogue exports and original file backups.
+- Test restores from a clean browser and a verified public replica.
