@@ -1,4 +1,4 @@
-import { sha256Hex, buildNsiteManifest, buildNsiteSnapshot } from './core.js';
+import { sha256Hex, buildNsiteManifest, buildNsiteSnapshot, verifyNostrEvent } from './core.js';
 
 function encodeBase64Url(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -9,13 +9,17 @@ function encodeBase64Url(value) {
   return btoa(binary).replace(/=/g, '').split('+').join('-').split('/').join('_');
 }
 
-async function assertSignedEventId(event, expectedKind) {
-  if (!event || event.kind !== expectedKind || !event.pubkey || !event.id || !event.sig || !Array.isArray(event.tags)) {
-    throw new Error('The signer did not return a complete kind-' + expectedKind + ' event.');
+async function assertSignedEventId(event, expectedKind, expectedPubkey = '') {
+  if (!event || event.kind !== expectedKind) {
+    throw new Error('The signer did not return the expected kind-' + expectedKind + ' event.');
   }
-  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
-  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
-  if (expectedId !== event.id) throw new Error('The Nostr signer returned an event whose ID does not match its signed fields.');
+  if (expectedPubkey && event.pubkey !== expectedPubkey) {
+    throw new Error('The signer returned an event for a different Nostr account.');
+  }
+  if (!(await verifyNostrEvent(event))) {
+    throw new Error('The signer returned an event with an invalid Nostr event ID or Schnorr signature.');
+  }
+  return event;
 }
 
 export function buildNip55RequestUri({ type, payload = '', callbackUrl, currentUser = '', returnType = 'event', compressionType = 'none' }) {
@@ -433,12 +437,12 @@ export function buildUploadAuthEvent({ hash, hashes, serverHostname, serverHostn
   };
 }
 
-export async function createUploadAuthorization(provider, serverValues, hashes) {
-  if (!provider || typeof provider.signEvent !== 'function') throw new Error('A NIP-07 signer is required for Blossom upload authorization.');
+export async function createUploadAuthorization(provider, serverValues, hashes, { expectedPubkey = '' } = {}) {
+  if (!provider || typeof provider.signEvent !== 'function') throw new Error('A Nostr signer is required for Blossom upload authorization.');
   const servers = [...new Set(serverValues.map(normalizeBlossomServer))];
   const unsigned = buildUploadAuthEvent({ hashes, serverHostnames: servers.map((server) => server.hostname) });
   const signed = await provider.signEvent(unsigned);
-  await assertSignedEventId(signed, 24242);
+  await assertSignedEventId(signed, 24242, expectedPubkey);
   return 'Nostr ' + encodeBase64Url(signed);
 }
 
@@ -567,7 +571,7 @@ export async function publishEventToRelay(relayUrl, event, timeoutMs = 12000, { 
   });
 }
 
-export async function publishNsite({ provider, serverValues, relayValues, assets, siteId = 'vault', title, description, source }) {
+export async function publishNsite({ provider, expectedPubkey = '', serverValues, relayValues, assets, siteId = 'vault', title, description, source }) {
   if (!provider || typeof provider.signEvent !== 'function') throw new Error('A NIP-07 compatible Nostr signer is required.');
   const servers = [...new Set(serverValues.map(normalizeBlossomServer).map((server) => server.origin))];
   const relays = [...new Set(relayValues.map((value) => value.trim()).filter(Boolean))];
@@ -579,7 +583,7 @@ export async function publishNsite({ provider, serverValues, relayValues, assets
     const blob = asset.blob instanceof Blob ? asset.blob : new Blob([asset.data], { type: asset.type || 'application/octet-stream' });
     return { path: asset.path, blob, sha256: await sha256Hex(blob) };
   }));
-  const uploadAuthorization = await createUploadAuthorization(provider, servers, preparedAssets.map((asset) => asset.sha256));
+  const uploadAuthorization = await createUploadAuthorization(provider, servers, preparedAssets.map((asset) => asset.sha256), { expectedPubkey });
   const results = await Promise.all(preparedAssets.map(async (asset) => {
     const replicas = await Promise.allSettled(servers.map((server) => uploadBlob(server, asset.blob, provider, { authorization: uploadAuthorization })));
     const verifiedServers = replicas.filter((result) => result.status === 'fulfilled').map((result) => result.value.server);
@@ -603,11 +607,11 @@ export async function publishNsite({ provider, serverValues, relayValues, assets
     content: manifest.content,
     tags: manifest.tags,
   });
-  await assertSignedEventId(signed, 35128);
+  await assertSignedEventId(signed, 35128, expectedPubkey);
 
   const snapshotUnsigned = buildNsiteSnapshot({ manifest: signed, pubkey: signed.pubkey });
   const snapshot = await provider.signEvent(snapshotUnsigned);
-  await assertSignedEventId(snapshot, 5128);
+  await assertSignedEventId(snapshot, 5128, signed.pubkey);
 
   const publications = await Promise.allSettled(relays.map(async (relay) => {
     const manifestReceipt = await publishEventToRelay(relay, signed);
