@@ -25,3 +25,11 @@ test('optional discovery and network features stay out of the initial static mod
     );
   }
 });
+
+const indexSource = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+
+test('brand home link does not override its visible accessible name', () => {
+  const brandAnchor = indexSource.match(/<a class="brand"[^>]*>/)?.[0] || '';
+  assert.notEqual(brandAnchor, '', 'the branded home link should exist');
+  assert.doesNotMatch(brandAnchor, /\baria-label=/, 'the visible brand and accessible name should stay in sync');
+});
