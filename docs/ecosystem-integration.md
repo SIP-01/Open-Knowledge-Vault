@@ -1,6 +1,6 @@
 # Ecosystem integration
 
-**Status:** OKV Catalog Export v1 is defined as draft spec 0.1.0 in [the interoperability specification](interoperability-spec.md), with a committed JSON Schema and metadata-only fixture. The companion-app entry-point PRs remain unmerged; they do not yet provide Vault event ingestion or replica monitoring.
+**Status:** OKV Catalog Export v1 is defined as draft spec 0.1.0 in [the interoperability specification](interoperability-spec.md), with a committed JSON Schema and metadata-only fixture. The OKV application now has a read-only Nostr publication discovery adapter on the `feat/nostr-publication-discovery` branch. The separate companion-app entry-point PRs remain unmerged; Dsearch-side catalogue ingestion and SIP Dashboard replica monitoring are still outstanding.
 
 ## Role in the ecosystem
 
@@ -16,7 +16,7 @@ Open Knowledge Vault (OKV) is the preservation and publication workspace. It is 
 
 ## Data flow
 
-1. A user discovers bibliographic metadata from supported public catalogues and imports records into the browser-local Vault.
+1. A user discovers bibliographic metadata from supported public catalogues or marked Nostr publication events (NIP-23 kind 30023 / Paper Relay kind 35359) and imports descriptive metadata into the browser-local Vault. Nostr event identity, signer and coordinate are preserved as provenance.
 2. The operator checks source, edition, license and rights evidence. Unknown or unclear rights stay metadata-only.
 3. Only public-domain, openly licensed, owned or explicitly authorized files may enter the binary path, and the uploader must attest to redistribution rights for the exact file.
 4. The Vault computes SHA-256 identities, uploads to configured Blossom providers using short-lived signer-authorized BUD-11 authorization, reads objects back and verifies their hashes.
@@ -61,7 +61,7 @@ The companion routes below are present on their feature branches but are **not p
 
 - [x] Define OKV Catalog Export v1 as a draft contract, with a JSON Schema and metadata-only fixture.
 - [x] Add focused Node 20/22 regression tests for the OKV schema contract and metadata-only fixture; final CI passed. Shared fixture reuse across companion repositories remains open.
-- [ ] Implement a read-only Dsearch Nsite/catalogue discovery adapter that preserves source, signer, hash and rights provenance.
+- [ ] Implement a read-only Dsearch Nsite/catalogue discovery adapter that preserves source, signer, hash and rights provenance. The new OKV Nostr publication search does not implement this separate Dsearch adapter.
 - [ ] Add independent read-only Nsite gateway and Blossom checks to the SIP dashboard, showing target, last-checked time, method and evidence.
 - [ ] Add a reviewed Orbstr capability profile for Vault service discovery; keep privileged actions disabled by default.
 - [ ] Add end-to-end relay and Blossom restore tests using only public-domain, openly licensed or explicitly authorized fixture files.
