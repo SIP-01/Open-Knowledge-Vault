@@ -34,7 +34,7 @@ function normalizeRelay(value) {
   catch { throw new Error('Enter a valid Nostr relay WebSocket URL.'); }
   if ((url.protocol !== 'wss:' && url.protocol !== 'ws:') ||
       url.username || url.password || url.search || url.hash) {
-    throw new Error('Relay entries must be ws:// or wss:// URLs without credentials, queries or fragments.');
+    throw new Error('Invalid Nostr relay URL. Entries must use ws:// or wss:// without credentials, queries or fragments.');
   }
   return url.toString();
 }
@@ -92,7 +92,7 @@ export async function normalizeNostrPublication(event, { verifyEvent = verifyNos
   const doi = doiTags.map(normalizeDoi).find(Boolean) || '';
   const venue = tagValues(event, 'venue')[0]?.slice(0, 200) || '';
   const coordinate = event.kind + ':' + event.pubkey + ':' + d;
-  const sourceUrl = doi ? 'https://doi.org/' + encodeURIComponent(doi) : '';
+  const sourceUrl = doi ? 'https://doi.org/' + encodeURIComponent(doi).replace(/%2F/gi, '/') : '';
 
   return {
     id: '',
