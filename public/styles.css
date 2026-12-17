@@ -732,3 +732,193 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
     background: rgba(10,14,9,.32);
   }
 }
+
+
+/* Storage and relay onboarding — distinguish server roles and make discovery actionable. */
+.blossom-onboarding {
+  margin: 18px 0 24px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(28,35,23,.78), rgba(17,21,16,.72));
+}
+.blossom-onboarding-head,
+.blossom-provider-top,
+.blossom-provider-actions,
+.blossom-toolbar,
+.blossom-directory-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.blossom-onboarding-head { margin-bottom: 12px; }
+.blossom-onboarding-head .eyebrow,
+.blossom-provider-directory .eyebrow { margin-bottom: 7px; }
+.blossom-onboarding-head h3,
+.blossom-provider-directory h4 {
+  margin: 0;
+  color: var(--text);
+  font: 600 19px/1.3 var(--display);
+  letter-spacing: -.025em;
+}
+.blossom-onboarding-intro {
+  max-width: 900px;
+  margin: 0 0 17px;
+  color: #b6c1a8;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.blossom-starter-grid,
+.blossom-paid-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.blossom-provider-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(202,218,170,.15);
+  border-radius: 10px;
+  background: rgba(8,12,8,.28);
+}
+.blossom-provider-card.paid { background: rgba(12,16,11,.42); }
+.blossom-provider-top { margin-bottom: 10px; }
+.blossom-provider-tag {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(213,227,107,.28);
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: #dce8a1;
+  font: 10px var(--mono);
+  letter-spacing: .07em;
+}
+.blossom-provider-tag.community {
+  border-color: rgba(135,180,158,.38);
+  color: #b2d8be;
+}
+.blossom-provider-tag.paid {
+  border-color: rgba(220,172,111,.35);
+  color: #e6c497;
+}
+.blossom-provider-operator { color: #9eaa8e; font: 11px var(--mono); }
+.blossom-provider-card > strong {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.blossom-provider-card p {
+  margin: 0 0 10px;
+  color: #acb8a0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.blossom-provider-card code {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #e1e9c5;
+  font: 11px/1.5 var(--mono);
+}
+.blossom-provider-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 13px; }
+.blossom-provider-actions a,
+.blossom-provider-card > a {
+  color: #c9d88a;
+  font-size: 11px;
+  text-decoration: none;
+}
+.blossom-provider-actions a:hover,
+.blossom-provider-card > a:hover,
+.blossom-directory-links a:hover,
+.relay-discovery-links a:hover { color: var(--lime); text-decoration: underline; }
+.blossom-toolbar {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(202,218,170,.12);
+}
+.blossom-health-status {
+  min-height: 22px;
+  margin: 12px 0 0;
+  color: #aeb9a3;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.blossom-health-results { display: grid; gap: 7px; margin-top: 8px; }
+.blossom-health-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid rgba(202,218,170,.12);
+  border-radius: 8px;
+  background: rgba(8,12,8,.24);
+}
+.blossom-health-copy { min-width: 0; display: grid; gap: 3px; }
+.blossom-health-copy strong {
+  overflow-wrap: anywhere;
+  color: #dbe5cc;
+  font: 11px/1.45 var(--mono);
+}
+.blossom-health-copy small { color: #aab69d; font-size: 11px; line-height: 1.5; }
+.blossom-health-status {
+  flex: none;
+  color: #cfe58c;
+  font: 10px var(--mono);
+  letter-spacing: .06em;
+}
+.blossom-health-row.is-error .blossom-health-status { color: #ec9a82; }
+.blossom-provider-directory {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(202,218,170,.16);
+}
+.blossom-provider-directory h4 { margin-bottom: 13px; font-size: 16px; }
+.blossom-paid-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.blossom-paid-grid .blossom-provider-card { padding: 14px; }
+.blossom-paid-grid .blossom-provider-card > strong { margin-top: 10px; }
+.blossom-directory-links {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-top: 17px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(202,218,170,.12);
+  color: #aeb9a3;
+  font-size: 11px;
+}
+.blossom-directory-links strong { color: #dfe8cf; margin-right: 4px; }
+.blossom-directory-links a,
+.relay-discovery-links a {
+  color: #c9d88a;
+  text-decoration: none;
+}
+.relay-discovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 17px;
+  margin: 10px 0 14px;
+  padding: 12px 13px;
+  border: 1px solid rgba(202,218,170,.12);
+  border-radius: 8px;
+  background: rgba(8,12,8,.22);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.relay-help + .relay-toolbar { margin-top: 12px; }
+@media (max-width: 760px) {
+  .blossom-onboarding { padding: 16px; }
+  .blossom-starter-grid { grid-template-columns: 1fr; }
+  .blossom-paid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .blossom-paid-grid { grid-template-columns: 1fr; }
+  .blossom-onboarding-head { align-items: flex-start; }
+  .blossom-health-row { align-items: flex-start; }
+  .blossom-toolbar .button { width: 100%; }
+  .blossom-directory-links { align-items: flex-start; flex-direction: column; }
+  .relay-discovery-links { display: grid; }
+}
