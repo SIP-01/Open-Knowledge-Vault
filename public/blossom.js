@@ -144,31 +144,57 @@ export async function uploadBlob(serverValue, blob, provider, { fetchImpl = fetc
   return { server: server.origin, hash, verified: true, uploadMethod };
 }
 
-export async function publishEventToRelay(relayUrl, event, timeoutMs = 12000) {
+export async function publishEventToRelay(relayUrl, event, timeoutMs = 12000, { WebSocketImpl = globalThis.WebSocket } = {}) {
   const url = new URL(relayUrl.trim());
   if (url.protocol !== 'wss:' && url.protocol !== 'ws:') throw new Error('Relay URLs must use wss:// or ws://.');
+  if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this environment.');
+
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url.toString());
-    const timer = setTimeout(() => {
-      socket.close();
-      reject(new Error(url.host + ' did not acknowledge the event in time.'));
+    let socket;
+    let settled = false;
+    let timer;
+
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { socket?.close(); } catch { /* The promise is already being settled. */ }
+      callback(value);
+    };
+
+    try {
+      socket = new WebSocketImpl(url.toString());
+    } catch (error) {
+      reject(new Error(`Could not connect to relay ${url.host}: ${error.message || 'connection failed'}.`));
+      return;
+    }
+
+    timer = setTimeout(() => {
+      finish(reject, new Error(`${url.host} did not acknowledge the event in time.`));
     }, timeoutMs);
-    socket.addEventListener('open', () => socket.send(JSON.stringify(['EVENT', event])));
+
+    socket.addEventListener('open', () => {
+      try {
+        socket.send(JSON.stringify(['EVENT', event]));
+      } catch (error) {
+        finish(reject, new Error(`Could not send the event to relay ${url.host}: ${error.message || 'send failed'}.`));
+      }
+    });
     socket.addEventListener('message', (message) => {
       let frame;
       try { frame = JSON.parse(message.data); } catch { return; }
       if (!Array.isArray(frame) || frame[0] !== 'OK' || frame[1] !== event.id) return;
-      clearTimeout(timer);
-      socket.close();
-      if (frame[2] === true) resolve({ relay: url.toString(), accepted: true, message: frame[3] || '' });
-      else reject(new Error(url.host + ' rejected the event: ' + (frame[3] || 'unspecified reason')));
+      if (frame[2] === true) {
+        finish(resolve, { relay: url.toString(), accepted: true, message: frame[3] || '' });
+      } else {
+        finish(reject, new Error(`${url.host} rejected the event: ${frame[3] || 'unspecified reason'}`));
+      }
     });
     socket.addEventListener('error', () => {
-      clearTimeout(timer);
-      reject(new Error('Could not connect to relay ' + url.host + '.'));
+      finish(reject, new Error(`Could not connect to relay ${url.host}.`));
     });
     socket.addEventListener('close', () => {
-      clearTimeout(timer);
+      finish(reject, new Error(`${url.host} closed the connection before acknowledging the event.`));
     });
   });
 }
