@@ -33,7 +33,7 @@ A published snapshot is immutable. Editing a record changes the local working ca
 
 Before the first publication, open **Configure network → Nsite readiness**. The pre-flight check is read-only:
 
-- NIP-07: verifies that an unlocked browser extension can return a 64-character public key. It does not ask the signer to sign.
+- NIP-07 / NIP-55: verifies that the connected browser or Android signer can return a 64-character public key. It does not ask the signer to sign.
 - Blossom: checks browser read access to a content-addressed endpoint and reports whether the server advertises BUD-13 path uploads. If it does not, BUD-02 fallback is attempted during the actual upload. The check never uploads a probe file.
 - Relays: verifies a WebSocket handshake and closes the socket without publishing an event.
 
@@ -56,9 +56,10 @@ Do not confuse the Vercel production URL with the Nsite gateway URL. They are se
 
 From **Configure network**, the operator can query two Nostr account metadata events through an already configured bootstrap relay:
 
-- **NIP-65 kind 10002:** suggests the user's write-capable relays. Entries explicitly marked `read` are skipped. Unmarked entries are treated as read/write. Automatically suggested relays must use `wss://`.
+- **NIP-65 kind 10002:** parses the user's relay list into separate read-only, write-only and both-role suggestions. Unmarked entries are treated as read/write. Automatically suggested relays must use `wss://`.
 - **BUD-03 kind 10063:** suggests the user's Blossom servers. Only plain HTTPS origins are retained.
+- **NIP-66 kind 30166:** combines monitor reports from configured discovery sources, retains clearnet/Tor/I2P/Loki network labels, and enriches candidates with NIP-11 metadata and live WebSocket probes. Reports from independent monitor keys are counted only after signature verification.
 
-The client checks that each returned event is authored by the public key returned by the NIP-07 signer and that the NIP-01 event ID matches the serialized fields. It validates tag shape and URL schemes, but does **not** independently verify Schnorr signatures in this browser release.
+The client checks author identity, canonical NIP-01 event ID and BIP-340 Schnorr signature for each NIP-65, BUD-03 and NIP-66 event. NIP-07/NIP-55 signed event responses are also cryptographically verified and must match the connected signer public key.
 
-These results are untrusted suggestions, not credentials or guarantees of operator trust. They are placed in editable text areas only. The app does not silently alter NIP-65/BUD-03 account metadata, persist the suggestions, or upload content to discovered servers. The operator must review the list, run the read-only readiness checks and explicitly save the desired endpoints.
+These results are untrusted operator suggestions, not credentials or guarantees of operator trust. Valid signatures prove who published a report/list, not whether its contents are honest or whether the relay will accept writes. They are placed in editable text areas only. The app does not silently alter NIP-65/BUD-03 account metadata, persist the suggestions, or upload content to discovered servers. The operator must review the list, run the read-only readiness checks and explicitly save the desired endpoints.
