@@ -94,6 +94,7 @@
             <option value="crossref">Crossref · scholarly metadata</option>
             <option value="project-gutenberg">Project Gutenberg · catalogue metadata</option>
             <option value="internet-archive">Internet Archive · item metadata only</option>
+            <option value="nostr">Nostr Archive + nostrXiv · signed Nostr events</option>
           </select>
         </label>
         <label class="discovery-query"><span class="visually-hidden">Search query</span>
@@ -101,7 +102,7 @@
         </label>
         <button class="button button-primary" id="discoverySearch" type="submit">Search indexes <span aria-hidden="true">⌕</span></button>
       </form>
-      <div class="discovery-info"><span id="discoveryStatus">Search public bibliographic metadata without copying full-text files.</span><span id="discoveryCount"></span></div>
+      <div class="discovery-info"><span id="discoveryStatus">Search public catalogues and signed Nostr publications. Full-text content and binary files are never imported by discovery.</span><span id="discoveryCount"></span></div>
       <div class="discovery-results" id="discoveryResults"></div>
       <div class="discovery-more-wrap"><button class="button button-outline button-small" id="discoveryImportPage" type="button" hidden>＋ Import this page</button><button class="button button-outline button-small" id="discoveryMore" type="button" hidden>Load more results ↓</button></div>
       <p class="discovery-legal">Metadata reuse and work redistribution are separate questions. Imported results are always metadata-only; an open-access link is not proof of permission to mirror the file.</p>
