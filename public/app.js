@@ -1245,7 +1245,7 @@ async function discoverBlossomServers() {
     addRelayValues(form.elements.servers, latest.servers);
     const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
     status.textContent = 'Latest valid BUD-03 list from ' + latest.sourceRelay + ' · updated ' + date + ' · ' + latest.servers.length +
-      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed. Event ID and BIP-340 Schnorr signature verified. The event is still a user-published server hint; probe each server and review manually.';
+      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed; ignored ' + invalidEvents + ' invalid event(s). Event ID and BIP-340 Schnorr signature verified. The event is still a user-published server hint; probe each server and review manually.';
     showToast('Latest BUD-03 server suggestions added to the editable field. Nothing uploaded or auto-saved.');
   } catch (error) {
     status.textContent = error.message || 'BUD-03 server discovery failed.';
@@ -1286,7 +1286,7 @@ async function discoverNostrRelays() {
     const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
     status.textContent = 'Latest valid NIP-65 list from ' + latest.sourceRelay + ' · updated ' + date + '. ' +
       latest.readRelays.length + ' read, ' + latest.writeRelays.length + ' write, ' + latest.bothRelays.length + ' both-role relay(s). ' +
-      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s). Event ID and BIP-340 Schnorr signature verified. Review the separated relay roles and save manually.';
+      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s); ignored ' + invalidEvents + ' invalid event(s). Event ID and BIP-340 Schnorr signature verified. Review the separated relay roles and save manually.';
     setText('#relayDirectoryStatus', 'NIP-65 list found for npub ending ' + nostrAccount.npub.slice(-10) + '. Read and write roles have been separated.');
     showToast('NIP-65 read/write suggestions added to separate editable fields.');
   } catch (error) {
