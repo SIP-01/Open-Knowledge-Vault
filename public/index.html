@@ -176,7 +176,7 @@
           <textarea name="readRelays" rows="3" placeholder="wss://relay.primal.net&#10;wss://relay.snort.social"></textarea>
         </label>
         <div class="relay-toolbar">
-          <button class="button button-outline button-small" id="addBootstrapRelays" type="button">＋ Add starter relays</button>
+          <button class="button button-outline button-small" id="addBootstrapRelays" type="button">Restore starter read relays</button>
           <button class="button button-outline button-small" id="discoverPublicRelays" type="button">Explore public relays · NIP-66 ↗</button>
           <button class="button button-outline button-small" id="discoverNostrRelays" type="button">Discover my NIP-65 list ↗</button>
         </div>
@@ -243,7 +243,7 @@
       <p class="account-inline-status" id="accountInlineStatus" role="status">No signer connection has been made in this session.</p>
       <div class="account-options">
         <h3>Create a Nostr identity</h3>
-        <p>Create or import keys inside a signer. The Vault does not generate secret keys in-page.</p>
+        <p>Create or import keys inside a signer. The Vault never generates, imports, stores or asks for secret keys.</p>
         <a class="account-option" href="https://guides.getalby.com/user-guide/browser-extension/features/nostr" target="_blank" rel="noopener noreferrer">
           <span><strong>Alby browser extension</strong><small>Create or import a Nostr key inside Alby, then connect this site using NIP-07. Your secret stays in the extension.</small></span><b>↗</b>
         </a>
@@ -263,7 +263,7 @@
         <div><span>02</span><p><strong>Replicate to Blossom</strong><small>Uploads are signed with short-lived BUD-11 authorization and read-back verified.</small></p></div>
         <div><span>03</span><p><strong>Publish a NIP-5A manifest</strong><small>A Nostr signer publishes a kind-35128 named-site event to your configured relays.</small></p></div>
       </div>
-      <div class="security-note"><strong>Private key safety</strong><p>Unlock a NIP-07 signer such as a browser Nostr extension. Never paste an nsec or private key into this app.</p></div>
+      <div class="security-note"><strong>Private key safety</strong><p>Connect a NIP-07 browser signer or Amber on Android via NIP-55. Amber may open for each approval; return to the Vault and press the action again to resume. Never paste an nsec or private key into this app.</p></div>
       <div class="publish-result" id="publishResult" hidden></div>
       <div class="dialog-foot"><p id="publishPrereq">Configure Blossom servers and relays first.</p><button class="button button-primary" id="publishButton" type="button">Publish snapshot <span aria-hidden="true">→</span></button></div>
     </div>
