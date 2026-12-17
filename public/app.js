@@ -1281,10 +1281,11 @@ async function discoverNostrRelays() {
   try {
     const { pubkey } = await requireCurrentIdentity();
     const results = await Promise.allSettled(bootstrap.map((relay) => fetchUserNip65RelayList(relay, pubkey)));
-    const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly)
-      .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt);
+    const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly && !result.value.emptyOnly)
+      .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt || left.eventId.localeCompare(right.eventId));
     const failed = results.filter((result) => result.status === 'rejected').length;
     const invalidEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
+    const partialSources = results.filter((result) => result.status === 'fulfilled' && (result.value?.partial || result.value?.timedOut)).length;
     if (!lists.length) {
       status.textContent = 'No valid NIP-65 list found for this account. Queried ' + bootstrap.length + ' relay(s); ' + failed + ' failed; ignored ' + invalidEvents + ' invalid event(s). Add relays manually or use NIP-66 public discovery.';
       showToast('No NIP-65 relay list found. Your current relay settings were left untouched.', 'error');
