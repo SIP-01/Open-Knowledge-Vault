@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Open Knowledge Vault mark</title>
+  <desc id="desc">An open book and living knowledge tree inside a secure vault portal, connected to a global network.</desc>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff5c8"/><stop offset=".28" stop-color="#e6b958"/><stop offset=".62" stop-color="#a96b27"/><stop offset="1" stop-color="#f8d77d"/>
+    </linearGradient>
+    <linearGradient id="lime" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e7ff8c"/><stop offset=".45" stop-color="#a9ed35"/><stop offset="1" stop-color="#4f8d23"/>
+    </linearGradient>
+    <radialGradient id="core" cx=".5" cy=".46" r=".58">
+      <stop offset="0" stop-color="#1b3119"/><stop offset=".7" stop-color="#09100d"/><stop offset="1" stop-color="#030605"/>
+    </radialGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="256" cy="256" r="238" fill="url(#core)" stroke="url(#gold)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="222" fill="none" stroke="url(#lime)" stroke-width="4" opacity=".92"/>
+  <circle cx="256" cy="256" r="204" fill="none" stroke="#f1c96a" stroke-width="1.5" opacity=".6"/>
+  <g stroke="url(#gold)" stroke-width="9" stroke-linejoin="round">
+    <path d="M75 143 149 91 169 111 156 382 82 348Q66 342 66 324V166Q66 151 75 143Z" fill="#111a13"/>
+    <path d="m437 143-74-52-20 20 13 271 74-34q16-6 16-24V166q0-15-9-23Z" fill="#111a13"/>
+  </g>
+  <g fill="none" stroke="url(#lime)" stroke-width="4" stroke-linecap="round" opacity=".95">
+    <path d="M87 194h29l15-18h14M89 224h22l22 18h16M91 281h27l16-15h20M425 194h-29l-15-18h-14M423 224h-22l-22 18h-16M421 281h-27l-16-15h-20"/>
+    <circle cx="144" cy="176" r="5" fill="#b9f44a"/><circle cx="148" cy="242" r="5" fill="#b9f44a"/><circle cx="154" cy="266" r="5" fill="#b9f44a"/>
+    <circle cx="368" cy="176" r="5" fill="#b9f44a"/><circle cx="364" cy="242" r="5" fill="#b9f44a"/><circle cx="358" cy="266" r="5" fill="#b9f44a"/>
+  </g>
+  <g fill="none" stroke="url(#lime)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <path d="M256 352V226M256 270 207 226 178 198M256 286 306 237 337 204M207 226 183 165M207 226 156 228M306 237 354 227M306 237 332 166M256 226 256 176"/>
+    <path d="M256 226 227 192M256 226 286 193"/>
+  </g>
+  <g fill="url(#lime)" stroke="#efffc0" stroke-width="2">
+    <circle cx="256" cy="176" r="10"/><circle cx="183" cy="165" r="8"/><circle cx="337" cy="204" r="8"/>
+    <circle cx="156" cy="228" r="7"/><circle cx="354" cy="227" r="7"/><circle cx="227" cy="192" r="7"/><circle cx="286" cy="193" r="7"/>
+  </g>
+  <g fill="url(#lime)" opacity=".92">
+    <path d="M176 194q-26-26-43-7 14 29 43 7Zm18-21q-12-33-36-27 4 31 36 27Zm-32 56q-30-14-42 9 23 19 42-9Zm174-35q26-26 43-7-14 29-43 7Zm-18-21q12-33 36-27-4 31-36 27Zm32 56q30-14 42 9-23 19-42-9Z"/>
+  </g>
+  <g filter="url(#glow)">
+    <path d="M256 343c-2-26 1-51 0-78" fill="none" stroke="url(#gold)" stroke-width="8" stroke-linecap="round"/>
+    <path d="M104 351q77-30 152 9 75-39 152-9l-13 68q-75-18-139 10-64-28-139-10Z" fill="#0c140e" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M256 360q-58-30-126-8l13 51q60-15 113 10Z" fill="#fff1c6" stroke="url(#gold)" stroke-width="5"/>
+    <path d="M256 360q58-30 126-8l-13 51q-60-15-113 10Z" fill="#fff1c6" stroke="url(#gold)" stroke-width="5"/>
+    <path d="M256 360v53" stroke="#d7a747" stroke-width="4"/>
+    <path d="M137 365q58-17 108 7M136 380q58-17 108 7M375 365q-58-17-108 7M376 380q-58-17-108 7" fill="none" stroke="#a9772b" stroke-width="2" opacity=".9"/>
+  </g>
+  <g fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round">
+    <path d="M100 432q-22-9-30-33M111 445q-22-2-38-22M126 456q-22 4-40-10M412 432q22-9 30-33M401 445q22-2 38-22M386 456q22 4 40-10"/>
+  </g>
+  <g transform="translate(256 451)" fill="none" stroke="url(#lime)" stroke-width="6" stroke-linejoin="round">
+    <path d="m-45-7 45-23 45 23-45 23Z"/><path d="m-45 15 45 23 45-23"/><path d="m-45 36 45 23 45-23"/>
+  </g>
+  <g fill="url(#gold)">
+    <circle cx="256" cy="18" r="5"/><circle cx="256" cy="494" r="5"/>
+    <circle cx="18" cy="256" r="5"/><circle cx="494" cy="256" r="5"/>
+  </g>
+</svg>
