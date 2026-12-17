@@ -28,6 +28,14 @@ The discovery panel searches public bibliographic/catalogue APIs. It does not ha
 - Gutendex's `copyright=false` indicator means Project Gutenberg reports no copyright in the United States. It does not establish public-domain status in every country.
 - Imported Gutenberg books remain `unknown` rights and metadata-only until an operator verifies the exact edition, translation, file and applicable jurisdiction.
 
+### Internet Archive
+
+- Search API: https://archive.org/advancedsearch.php
+- The browser adapter queries text records by title/creator and selects only identifier, title, creator, year, date, mediatype and collection fields.
+- It emits one item-page URL, https://archive.org/details/<identifier>, as the source record. It does not import file URLs, download links, OCR text, metadata descriptions or content bytes.
+- Every imported record has license=unknown and distributionAllowed=false. Rights/access indicators on an item page must be reviewed independently for the exact object and jurisdiction.
+- Pagination is page-number bounded and results are limited to the texts media type. Search terms are sent as quoted title/creator phrases.
+
 ## Additional sources for future adapters
 
 ### Europeana
@@ -37,6 +45,12 @@ Europeana states that its metadata is released under CC0, while linked digital o
 ### Project Gutenberg offline catalogue
 
 Project Gutenberg publishes machine-readable XML/RDF catalogue data for offline database ingestion and recommends using that feed instead of crawling its website. A future operator-side importer can use the daily catalogue snapshot, normalize records, and retain the original catalogue identifiers and source links.
+
+## Anna's Archive external references
+
+The UI retains the last-listed domains annas-archive.gl, annas-archive.pk and annas-archive.gd as external history/status links, not as verified live catalogue mirrors. A direct check on 17 December 2026 returned HTTP 200 from all three, but each response contained the same farewell notice, not search results. The notice states that the operators lost access to their servers and cannot continue operations and says future official communications should be authenticated with the project's PGP key.
+
+The application does not crawl these domains, ingest their database/torrent lists, fetch their linked files, or trust newly advertised replacement domains. Use the official FAQ (https://annasarchive.io/faq) and the farewell notice (https://annas-archive.gl/) as source references; an independent status site such as Open SLUM 2 (https://open-slum.pages.dev/) is informational and unaffiliated.
 
 ## Rights invariants
 
