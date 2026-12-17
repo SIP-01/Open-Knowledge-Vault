@@ -49,6 +49,68 @@ export async function sha256Hex(input) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+
+function bech32Polymod(values) {
+  const generators = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let checksum = 1;
+  for (const value of values) {
+    const top = checksum >>> 25;
+    checksum = ((checksum & 0x1ffffff) << 5) ^ value;
+    for (let i = 0; i < 5; i++) {
+      if ((top >>> i) & 1) checksum ^= generators[i];
+    }
+  }
+  return checksum >>> 0;
+}
+
+function bech32HrpExpand(hrp) {
+  return [
+    ...[...hrp].map((character) => character.charCodeAt(0) >>> 5),
+    0,
+    ...[...hrp].map((character) => character.charCodeAt(0) & 31),
+  ];
+}
+
+function convertBits(data, fromBits, toBits, pad = true) {
+  let accumulator = 0;
+  let bitCount = 0;
+  const output = [];
+  const maxValue = (1 << toBits) - 1;
+  const maxAccumulator = (1 << (fromBits + toBits - 1)) - 1;
+  for (const value of data) {
+    if (value < 0 || (value >>> fromBits) !== 0) throw new Error('Invalid public key data for npub encoding.');
+    accumulator = ((accumulator << fromBits) | value) & maxAccumulator;
+    bitCount += fromBits;
+    while (bitCount >= toBits) {
+      bitCount -= toBits;
+      output.push((accumulator >>> bitCount) & maxValue);
+    }
+  }
+  if (pad) {
+    if (bitCount) output.push((accumulator << (toBits - bitCount)) & maxValue);
+  } else if (bitCount >= fromBits || ((accumulator << (toBits - bitCount)) & maxValue)) {
+    throw new Error('Invalid padding while encoding the Nostr public key.');
+  }
+  return output;
+}
+
+function bech32Encode(hrp, words) {
+  const values = [...bech32HrpExpand(hrp), ...words, 0, 0, 0, 0, 0, 0];
+  const polymod = bech32Polymod(values) ^ 1;
+  const checksum = Array.from({ length: 6 }, (_, index) => (polymod >>> (5 * (5 - index))) & 31);
+  return hrp + '1' + [...words, ...checksum].map((word) => BECH32_CHARSET[word]).join('');
+}
+
+export function encodeNpub(pubkeyHex) {
+  if (typeof pubkeyHex !== 'string' || !/^[a-f0-9]{64}$/.test(pubkeyHex)) {
+    throw new Error('A Nostr public key must be 64 lowercase hexadecimal characters.');
+  }
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(pubkeyHex.slice(i * 2, i * 2 + 2), 16);
+  return bech32Encode('npub', convertBits(bytes, 8, 5, true));
+}
+
 export function validateNamedSiteId(value) {
   return typeof value === 'string' && /^[a-z0-9-]{1,13}$/.test(value) && !value.endsWith('-');
 }
