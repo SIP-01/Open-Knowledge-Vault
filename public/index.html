@@ -11,19 +11,25 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to workspace</a>
   <div class="noise" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Open Knowledge Vault home">
       <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
       <span class="brand-copy"><strong>OPEN KNOWLEDGE</strong><small>VAULT / INDEPENDENT PRESERVATION</small></span>
     </a>
+    <nav class="primary-nav" aria-label="Main navigation">
+      <a href="#discovery">Discover</a>
+      <a href="#collection">Collection</a>
+      <a href="#principles">Principles</a>
+    </nav>
     <div class="top-actions">
       <span class="network-indicator"><i></i> LOCAL WORKSPACE</span>
       <button class="button button-quiet" id="settingsOpen" type="button">Configure network <span aria-hidden="true">↗</span></button>
     </div>
   </header>
 
-  <main class="shell">
+  <main class="shell" id="main-content">
     <section class="hero">
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-line"></span> KNOWLEDGE SHOULD OUTLIVE PLATFORMS</p>
@@ -34,11 +40,33 @@
           <button class="button button-outline" id="publishOpen" type="button"><span aria-hidden="true">◈</span> Publish Nsite</button>
         </div>
       </div>
-      <div class="hero-stamp" aria-label="Preservation principles">
-        <div class="stamp-orbit orbit-one"></div><div class="stamp-orbit orbit-two"></div>
-        <div class="stamp-core"><span>OPEN</span><strong>∞</strong><small>BY DESIGN</small></div>
-        <div class="stamp-caption">NO SINGLE<br/>POINT OF FAILURE</div>
-      </div>
+      <aside class="workflow-panel" aria-label="Quick start workflow">
+        <div class="workflow-panel-head">
+          <div><span class="workflow-kicker">YOUR WORKFLOW</span><strong>From discovery to preservation</strong></div>
+          <span class="workflow-local"><i></i> LOCAL FIRST</span>
+        </div>
+        <a class="workflow-step" href="#discovery">
+          <span class="workflow-number">01</span>
+          <span class="workflow-copy"><strong>Find a work</strong><small>Search public bibliographic indexes</small></span>
+          <span class="workflow-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="workflow-step" href="#collection">
+          <span class="workflow-number">02</span>
+          <span class="workflow-copy"><strong>Curate the record</strong><small>Review provenance and rights evidence</small></span>
+          <span class="workflow-arrow" aria-hidden="true">↗</span>
+        </a>
+        <button class="workflow-step" id="workflowSettingsOpen" type="button">
+          <span class="workflow-number">03</span>
+          <span class="workflow-copy"><strong>Connect your network</strong><small>Choose your Blossom servers and relays</small></span>
+          <span class="workflow-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="workflow-step" id="workflowPublishOpen" type="button">
+          <span class="workflow-number">04</span>
+          <span class="workflow-copy"><strong>Publish an Nsite</strong><small>Sign and replicate only when ready</small></span>
+          <span class="workflow-arrow" aria-hidden="true">↗</span>
+        </button>
+        <p class="workflow-note"><span aria-hidden="true">⌁</span> Your catalogue stays in this browser until you export or publish it.</p>
+      </aside>
     </section>
 
     <section class="metrics" aria-label="Catalogue status">
@@ -48,7 +76,7 @@
       <article class="metric metric-status"><span class="metric-label">PRESERVATION STATUS</span><strong><i></i><span id="metricStatus">LOCAL</span></strong><small id="metricStatusCaption">No remote publication yet</small></article>
     </section>
 
-    <section class="discovery">
+    <section class="discovery" id="discovery">
       <div class="section-heading">
         <div><p class="eyebrow">00 / FEDERATED DISCOVERY</p><h2>Search the open knowledge graph</h2></div>
         <span class="sort-note">METADATA ONLY · SOURCE ATTRIBUTED</span>
@@ -72,7 +100,7 @@
       <p class="discovery-legal">Metadata reuse and work redistribution are separate questions. Imported results are always metadata-only; an open-access link is not proof of permission to mirror the file.</p>
     </section>
 
-    <section class="workspace">
+    <section class="workspace" id="collection">
       <div class="section-heading">
         <div><p class="eyebrow">01 / THE COLLECTION</p><h2>Preservation catalogue</h2></div>
         <div class="collection-actions">
@@ -84,10 +112,10 @@
       </div>
       <div class="filter-row">
         <div class="filter-pills" role="group" aria-label="Filter by rights status">
-          <button class="filter-pill active" data-filter="all" type="button">All records <span id="countAll">0</span></button>
-          <button class="filter-pill" data-filter="cleared" type="button">Rights cleared <span id="countCleared">0</span></button>
-          <button class="filter-pill" data-filter="metadata" type="button">Metadata only <span id="countMetadata">0</span></button>
-          <button class="filter-pill" data-filter="replicated" type="button">Replicated <span id="countReplicated">0</span></button>
+          <button class="filter-pill active" data-filter="all" aria-pressed="true" type="button">All records <span id="countAll">0</span></button>
+          <button class="filter-pill" data-filter="cleared" aria-pressed="false" type="button">Rights cleared <span id="countCleared">0</span></button>
+          <button class="filter-pill" data-filter="metadata" aria-pressed="false" type="button">Metadata only <span id="countMetadata">0</span></button>
+          <button class="filter-pill" data-filter="replicated" aria-pressed="false" type="button">Replicated <span id="countReplicated">0</span></button>
         </div>
         <span class="sort-note">SHA-256 · CONTENT-ADDRESSED · AUDITABLE</span>
       </div>
@@ -101,7 +129,7 @@
       </div>
     </section>
 
-    <section class="principles-grid">
+    <section class="principles-grid" id="principles">
       <article class="principle"><span class="principle-number">A / 01</span><h3>Rights before replication</h3><p>Unknown or unclear rights stay metadata-only. Files are only uploaded when you attest that you have permission to preserve and redistribute them.</p></article>
       <article class="principle"><span class="principle-number">A / 02</span><h3>Verify every object</h3><p>Files receive SHA-256 identities. Every successful storage upload is read back and hashed before it is counted as a verified replica.</p></article>
       <article class="principle"><span class="principle-number">A / 03</span><h3>Keep the keys yours</h3><p>Signing happens through a NIP-07 browser extension. This app never asks for, stores or transmits your Nostr private key.</p></article>
