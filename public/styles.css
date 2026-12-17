@@ -385,3 +385,218 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
 @media (min-width: 941px) {
   :focus-visible { outline-offset: 4px; }
 }
+
+
+/* Desktop clarity pass v2 — readable supporting copy, stronger contrast and balanced density. */
+@media (min-width: 941px) {
+  :root {
+    --muted: #b3bea7;
+    --surface: #181e17;
+    --surface-raised: #20271e;
+  }
+
+  html { scroll-padding-top: 104px; }
+  body { font-size: 16px; line-height: 1.65; color: #edf1e5; }
+  .topbar {
+    height: 82px;
+    padding-inline: clamp(28px, 4vw, 72px);
+    gap: clamp(12px, 1.6vw, 24px);
+  }
+  .brand { gap: 14px; }
+  .brand-mark-image { width: 48px; height: 48px; }
+  .brand-copy { gap: 4px; }
+  .brand-copy strong { font-size: 15px; letter-spacing: .09em; }
+  .brand-copy small { color: #b0bba3; font-size: 12px; line-height: 1.45; }
+  .primary-nav { gap: 4px; margin-right: 8px; }
+  .primary-nav a { font-size: 14px; padding: 11px 12px; }
+  .top-actions { gap: 10px; }
+  .network-indicator { color: #bac5ae; font-size: 12px; padding: 9px 12px; }
+  .top-actions .button { min-height: 44px; padding: 12px 16px; font-size: 14px; }
+
+  .shell {
+    max-width: 1480px;
+    padding-inline: clamp(32px, 4.2vw, 72px);
+  }
+  .hero {
+    min-height: 455px;
+    padding: 70px 0 64px;
+    gap: clamp(36px, 5vw, 76px);
+    grid-template-columns: minmax(0, 1.2fr) minmax(370px, .8fr);
+  }
+  .hero-copy { max-width: 760px; }
+  .hero h1 { font-size: clamp(56px, 5.6vw, 84px); line-height: 1.02; }
+  .eyebrow { font-size: 12px; line-height: 1.5; margin-bottom: 16px; }
+  .hero-intro {
+    max-width: 660px;
+    color: #c2cbb8;
+    font-size: clamp(16px, 1.15vw, 18px);
+    line-height: 1.76;
+  }
+  .hero-actions { gap: 12px; margin-top: 32px; }
+  .hero-actions .button { min-height: 48px; padding-inline: 20px; font-size: 15px; }
+
+  .workflow-panel { padding: clamp(20px, 1.8vw, 28px); border-radius: 16px; }
+  .workflow-panel-head { padding: 4px 5px 17px; }
+  .workflow-kicker { font-size: 12px; }
+  .workflow-panel-head strong { font-size: 18px; line-height: 1.35; }
+  .workflow-local { font-size: 12px; padding: 7px 10px; }
+  .workflow-step { grid-template-columns: 32px minmax(0, 1fr) 20px; gap: 13px; padding: 15px 8px; }
+  .workflow-number { width: 30px; height: 30px; font-size: 11px; }
+  .workflow-copy strong { font-size: 15px; line-height: 1.4; }
+  .workflow-copy small { color: #a7b29a; font-size: 13px; line-height: 1.55; }
+  .workflow-note { color: #aab69d; font-size: 13px; line-height: 1.6; }
+
+  .metrics { margin-bottom: 76px; border-radius: 14px; }
+  .metric { min-height: 128px; padding: 24px 28px; }
+  .metric-label { color: #b4c09f; font-size: 12px; line-height: 1.45; letter-spacing: .1em; }
+  .metric > strong { font-size: 34px; }
+  .metric > small { color: #aab59e; font-size: 14px; line-height: 1.5; }
+
+  .section-heading { gap: 28px; margin-bottom: 26px; }
+  .section-heading h2, .dialog-head h2 { font-size: clamp(31px, 2.4vw, 37px); line-height: 1.15; }
+  .sort-note { color: #a7b39a; font-size: 12px; line-height: 1.5; }
+  .discovery, .external-sources {
+    padding: clamp(26px, 2.3vw, 34px);
+    margin-bottom: 74px;
+    border-radius: 16px;
+  }
+  .discovery .section-heading, .external-sources .section-heading { margin-bottom: 20px; }
+  .discovery-provider > span { color: #b2bea2; font-size: 12px; line-height: 1.5; }
+  .discovery-provider select, .discovery-query input {
+    min-height: 48px;
+    height: 48px;
+    padding-inline: 14px;
+    font-size: 15px;
+  }
+  .discovery-bar .button { min-height: 48px; height: 48px; font-size: 14px; }
+  .discovery-info { color: #b0bba4; font-size: 13px; line-height: 1.65; margin: 15px 0; }
+  .discovery-card { padding: 19px 20px; border-radius: 11px; }
+  .discovery-copy h3 { font-size: 18px; line-height: 1.4; }
+  .discovery-copy > p { color: #b5c0a9; font-size: 14px; line-height: 1.65; }
+  .discovery-copy .discovery-source { font-size: 12px; }
+  .discovery-legal { color: #aeb9a3; font-size: 14px; line-height: 1.7; margin-top: 20px; }
+
+  .source-intro { color: #b9c4ad; font-size: 15px; line-height: 1.75; max-width: 980px; }
+  .source-group { padding-top: 20px; margin-top: 20px; }
+  .source-group-heading strong { color: #e0e9c6; font-size: 12px; line-height: 1.5; }
+  .source-group-heading span { font-size: 11px; line-height: 1.4; padding: 6px 10px; }
+  .source-mirror-grid { gap: 12px; margin-top: 15px; }
+  .source-catalogue-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .source-mirror-card { min-height: 76px; gap: 12px; padding: 15px; border-radius: 10px; }
+  .source-mirror-mark { width: 38px; height: 38px; font-size: 12px; }
+  .source-mirror-copy { gap: 5px; }
+  .source-mirror-copy strong { color: #edf1e5; font-size: 14px; line-height: 1.35; }
+  .source-mirror-copy small { color: #b0bba4; font-size: 12px; line-height: 1.5; }
+  .source-status-report { gap: 14px; padding: 16px; margin-top: 15px; }
+  .source-status-report strong { font-size: 14px; line-height: 1.45; }
+  .source-status-report p { color: #c1b4a5; font-size: 13px; line-height: 1.65; }
+  .source-status-report > a { font-size: 12px; line-height: 1.5; }
+  .source-monitor-link { color: #b1bca6; font-size: 12px; line-height: 1.6; }
+  .source-monitor-link span { color: #9da88f; }
+  .source-integrity-note { color: #b8c2ad; font-size: 13px; line-height: 1.7; padding: 16px; }
+  .source-integrity-note strong { color: #edf5ce; }
+  .source-freshness { color: #b1bca4; font-size: 11px; line-height: 1.5; }
+
+  .workspace { margin-bottom: 78px; }
+  .workspace .section-heading { align-items: end; }
+  .collection-actions { gap: 10px; }
+  .search-box { min-width: 285px; height: 46px; padding-inline: 13px; }
+  .search-box input { color: #edf1e5; font-size: 15px; }
+  .filter-row { padding-bottom: 19px; margin-bottom: 18px; }
+  .filter-pill { padding: 10px 14px; font-size: 13px; }
+  .filter-pill span { color: #b1bd9f; font-size: 12px; }
+  .record-card {
+    grid-template-columns: minmax(0, 1.8fr) minmax(145px, .68fr) minmax(155px, .72fr) auto;
+    gap: 22px;
+    padding: 22px 24px;
+    border-radius: 12px;
+  }
+  .record-title { font-size: 18px; line-height: 1.42; }
+  .record-subtitle { color: #b3bea8; font-size: 13px; line-height: 1.65; }
+  .record-tags { gap: 7px; margin-top: 11px; }
+  .tag { color: #c3cdb6; font-size: 12px; padding: 6px 9px; }
+  .record-meta { gap: 7px; }
+  .record-meta small { color: #aab69b; font-size: 12px; line-height: 1.45; }
+  .record-meta strong { color: #e0e7d6; font-size: 14px; line-height: 1.5; }
+  .record-actions { gap: 8px; }
+  .mini-action { width: 42px; height: 42px; font-size: 16px; border-radius: 9px; }
+  .empty-state { min-height: 310px; padding: 44px; border-radius: 14px; }
+  .empty-state h3 { font-size: 23px; }
+  .empty-state p { color: #b7c2ac; font-size: 15px; line-height: 1.75; max-width: 520px; }
+  .empty-actions { gap: 12px; }
+  .principles-grid { margin-bottom: 64px; border-radius: 14px; }
+  .principle { padding: 30px 32px; }
+  .principle-number { font-size: 12px; }
+  .principle h3 { font-size: 19px; line-height: 1.35; }
+  .principle p { color: #b2bda6; font-size: 15px; line-height: 1.75; }
+  .footer { color: #aab69a; font-size: 12px; line-height: 1.75; padding-block: 24px 28px; }
+  .footer a { font-size: 12px; }
+
+  .dialog {
+    width: min(840px, calc(100% - 36px));
+    max-width: min(840px, calc(100vw - 36px));
+    max-height: calc(100vh - 36px);
+    border-radius: 16px;
+  }
+  .dialog-card { padding: 34px; max-height: calc(100vh - 36px); }
+  .dialog-head { padding-bottom: 23px; margin-bottom: 23px; }
+  .dialog-head h2 { font-size: 30px; }
+  .dialog-intro { color: #b7c2ac; font-size: 15px; line-height: 1.75; }
+  .form-grid { gap: 18px 20px; }
+  .field { color: #e0e7d7; font-size: 14px; line-height: 1.5; }
+  .field small { color: #b0bba3; font-size: 13px; line-height: 1.65; }
+  .field input, .field select, .field textarea {
+    min-height: 46px;
+    padding: 13px 14px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .field textarea { min-height: 110px; }
+  .attestation { padding: 16px; gap: 14px; border-radius: 10px; }
+  .attestation strong { font-size: 14px; line-height: 1.45; }
+  .attestation small { color: #b4bea8; font-size: 13px; line-height: 1.65; }
+  .dialog-foot { margin-top: 26px; padding-top: 21px; }
+  .dialog-foot p { color: #b4bea8; font-size: 14px; line-height: 1.6; }
+  .publish-steps strong { font-size: 15px; }
+  .publish-steps small, .security-note p { color: #b4bea8; font-size: 14px; line-height: 1.7; }
+  .security-note strong { font-size: 13px; }
+  .setup-description { color: #b4bea8; font-size: 14px; line-height: 1.7; }
+  .setup-row strong { font-size: 14px; line-height: 1.5; }
+  .setup-row small { color: #b4bea8; font-size: 13px; line-height: 1.65; }
+  .setup-status, .setup-mark { font-size: 12px; }
+  .setup-state { font-size: 12px; }
+  .relay-setup-section { padding: 22px; border-radius: 13px; }
+  .relay-setup-heading h3 { font-size: 19px; }
+  .relay-role-badge, .relay-live-state { font-size: 12px; }
+  .relay-help { color: #b4bea8; font-size: 14px; line-height: 1.7; }
+  .relay-inline-status { color: #b4bea8; font-size: 13px; line-height: 1.7; }
+  .relay-directory-card { padding: 16px; border-radius: 11px; }
+  .relay-directory-copy strong { font-size: 14px; line-height: 1.5; }
+  .relay-directory-copy small { color: #b4bea8; font-size: 13px; line-height: 1.65; }
+  .relay-directory-actions .button { min-height: 40px; font-size: 13px; }
+  .relay-account-tools small, .server-discovery-tools > small { color: #b4bea8; font-size: 13px; line-height: 1.6; }
+  .account-security-note strong, .account-status-panel strong { font-size: 14px; }
+  .account-security-note p, .account-status-panel small { color: #b4bea8; font-size: 13px; line-height: 1.7; }
+  .account-footnote, .account-inline-status { color: #b4bea8; font-size: 13px; line-height: 1.7; }
+  .account-option strong { font-size: 14px; }
+  .account-option small { color: #b4bea8; font-size: 13px; line-height: 1.65; }
+  .toast { font-size: 15px; line-height: 1.6; padding: 13px 18px; }
+  #discovery, #collection, #principles { scroll-margin-top: 110px; }
+  :focus-visible { outline-offset: 4px; }
+}
+
+@media (min-width: 941px) and (max-width: 1200px) {
+  .primary-nav { display: none; }
+  .top-actions { gap: 8px; }
+  .shell { padding-inline: clamp(30px, 3.4vw, 42px); }
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(310px, .82fr);
+    gap: clamp(26px, 3vw, 38px);
+  }
+  .hero h1 { font-size: clamp(50px, 5.1vw, 62px); }
+  .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric:nth-child(2) { border-right: 0; }
+  .metric:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .source-catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .record-card { gap: 15px; grid-template-columns: minmax(0, 1.5fr) minmax(125px, .65fr) minmax(135px, .7fr) auto; }
+}
