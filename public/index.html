@@ -25,6 +25,7 @@
     </nav>
     <div class="top-actions">
       <span class="network-indicator"><i></i> LOCAL WORKSPACE</span>
+      <button class="button button-outline" id="accountOpen" type="button">Connect Nostr</button>
       <button class="button button-quiet" id="settingsOpen" type="button">Configure network <span aria-hidden="true">↗</span></button>
     </div>
   </header>
@@ -164,9 +165,41 @@
       <label class="field field-wide">Blossom servers <small>One HTTPS origin per line. Use at least two independent operators for redundancy.</small><textarea name="servers" rows="4" placeholder="https://blossom-one.example&#10;https://blossom-two.example"></textarea>
         <div class="server-discovery-tools"><button class="button button-outline button-small" id="discoverBlossomServers" type="button">Discover my BUD-03 servers ↗</button><small id="serverDiscoveryStatus">Reads your kind-10063 list from the configured relays. Suggestions are not auto-saved or trusted.</small></div>
       </label>
-      <label class="field field-wide">Nostr relays <small>One WebSocket relay URL per line. Include at least one bootstrap relay before using discovery.</small><textarea name="relays" rows="4" placeholder="wss://relay-one.example&#10;wss://relay-two.example"></textarea>
-        <div class="server-discovery-tools"><button class="button button-outline button-small" id="discoverNostrRelays" type="button">Discover my NIP-65 relays ↗</button><small id="relayDiscoveryStatus">Reads your kind-10002 relay list from the configured relays. Suggestions are not auto-saved or trusted.</small></div>
-      </label>
+      <section class="relay-setup-section" aria-labelledby="relaySetupTitle">
+        <div class="relay-setup-heading">
+          <div><p class="eyebrow">01 / NOSTR TRANSPORT</p><h3 id="relaySetupTitle">Read & discovery relays</h3></div>
+          <span class="relay-role-badge">READ</span>
+        </div>
+        <p class="relay-help">These relays are queried for your NIP-65 account list and BUD-03 Blossom server list. They do not receive your published Nsite events unless also selected below.</p>
+        <label class="field field-wide">Bootstrap / read relays
+          <small>One secure wss:// relay per line. Start with a few independent relays; discovery queries each source separately.</small>
+          <textarea name="readRelays" rows="3" placeholder="wss://relay.primal.net&#10;wss://relay.snort.social"></textarea>
+        </label>
+        <div class="relay-toolbar">
+          <button class="button button-outline button-small" id="addBootstrapRelays" type="button">＋ Add starter relays</button>
+          <button class="button button-outline button-small" id="discoverPublicRelays" type="button">Explore public relays · NIP-66 ↗</button>
+          <button class="button button-outline button-small" id="discoverNostrRelays" type="button">Discover my NIP-65 list ↗</button>
+        </div>
+        <p class="relay-inline-status" id="relayDirectoryStatus" role="status">No relay directory search run yet. NIP-66 results are candidates until the live connection check passes.</p>
+        <div class="relay-directory-list" id="relayDirectoryResults"></div>
+        <div class="relay-account-tools"><button class="button button-outline button-small" id="discoverBlossomServers" type="button">Discover my BUD-03 servers ↗</button><small id="serverDiscoveryStatus">Uses your read relays to read kind 10063. Suggestions stay editable until saved.</small></div>
+        <p class="relay-inline-status" id="relayDiscoveryStatus">NIP-65 discovery will separate read-only, write-only and both-role relay tags.</p>
+      </section>
+      <section class="relay-setup-section" aria-labelledby="writeRelayTitle">
+        <div class="relay-setup-heading">
+          <div><p class="eyebrow">02 / EVENT DELIVERY</p><h3 id="writeRelayTitle">Write & publish relays</h3></div>
+          <span class="relay-role-badge write">WRITE</span>
+        </div>
+        <p class="relay-help">These relays receive events signed by your account, including Nsite manifests and snapshots. Keep the write list deliberate and test each connection before publishing.</p>
+        <label class="field field-wide">Write relays
+          <small>One wss:// relay per line. NIP-65 entries marked read-only will not be added here.</small>
+          <textarea name="relays" rows="3" placeholder="wss://relay.primal.net&#10;wss://relay.damus.io"></textarea>
+        </label>
+        <div class="relay-toolbar">
+          <button class="button button-outline button-small" id="testConfiguredRelays" type="button">Test configured relays</button>
+        </div>
+        <p class="relay-inline-status" id="writeRelayStatus" role="status">No write relays tested yet.</p>
+      </section>
       <div class="form-grid compact-grid">
         <label class="field">Nsite identifier <small>1–13 lowercase characters</small><input name="siteId" maxlength="13" value="vault" required /></label>
         <label class="field">Nsite title<input name="siteTitle" maxlength="100" value="Open Knowledge Vault" required /></label>
@@ -184,6 +217,41 @@
       </section>
       <div class="dialog-foot"><p>Settings stay in this browser.</p><button class="button button-primary" type="submit">Save configuration <span aria-hidden="true">→</span></button></div>
     </form>
+  </dialog>
+
+  <dialog class="dialog" id="accountDialog">
+    <div class="dialog-card account-dialog">
+      <div class="dialog-head"><div><p class="eyebrow">NOSTR IDENTITY / SIGNER CONNECTION</p><h2>Connect your Nostr account</h2></div><button class="icon-button" type="button" data-close="accountDialog" aria-label="Close">×</button></div>
+      <div class="account-security-note">
+        <strong>Your keys stay inside your signer.</strong>
+        <p>The Vault never asks for an nsec or private key. Connect through a NIP-07 browser signer; only your public key and npub are displayed here.</p>
+      </div>
+      <div class="account-status-panel">
+        <div class="account-status-led" id="accountStatusLed"></div>
+        <div><strong id="accountStatus">Not connected</strong><small id="accountStatusDetail">Connect an existing signer or create a new identity inside a supported wallet.</small></div>
+      </div>
+      <div class="account-identity" id="accountIdentity" hidden>
+        <span class="account-label">PUBLIC IDENTITY</span>
+        <code id="accountPubkeyShort"></code>
+        <div class="npub-copy-row"><input id="accountNpub" readonly aria-label="Nostr npub" /><button class="button button-outline button-small" id="copyNpub" type="button">Copy npub</button></div>
+      </div>
+      <div class="account-actions">
+        <button class="button button-primary" id="connectNostr" type="button">Connect browser signer</button>
+        <button class="button button-outline" id="disconnectNostr" type="button" hidden>Disconnect this app</button>
+      </div>
+      <p class="account-inline-status" id="accountInlineStatus" role="status">No signer connection has been made in this session.</p>
+      <div class="account-options">
+        <h3>Create a Nostr identity</h3>
+        <p>Create or import keys inside a signer. The Vault does not generate secret keys in-page.</p>
+        <a class="account-option" href="https://guides.getalby.com/user-guide/browser-extension/features/nostr" target="_blank" rel="noopener noreferrer">
+          <span><strong>Alby browser extension</strong><small>Create or manage a Nostr account, then connect it here using NIP-07.</small></span><b>↗</b>
+        </a>
+        <a class="account-option" href="https://f-droid.org/packages/com.greenart7c3.nostrsigner/" target="_blank" rel="noopener noreferrer">
+          <span><strong>Amber for Android</strong><small>Android signer that keeps keys on-device. This web build's connect action currently expects NIP-07; NIP-55 integration is not yet enabled.</small></span><b>↗</b>
+        </a>
+      </div>
+      <p class="account-footnote">Connection is local to this browser. Disconnecting clears the Vault's remembered public identity; it does not delete your Nostr account or revoke permissions in the signer.</p>
+    </div>
   </dialog>
 
   <dialog class="dialog" id="publishDialog">
