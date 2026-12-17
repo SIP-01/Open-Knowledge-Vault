@@ -4,7 +4,7 @@ Open Knowledge Vault publishes a named Nsite, not the user's root Nsite. The def
 
 ## Publication sequence
 
-1. Build the public website asset list: HTML, CSS, JavaScript modules, service worker, web manifest, favicon and catalogue JSON snapshot.
+1. Build the public website asset list: HTML, CSS, core/Blossom/discovery/app JavaScript modules, service worker, web manifest, favicon, primary brand SVG, maskable brand SVG and catalogue JSON snapshot.
 2. Compute SHA-256 for each exact byte sequence.
 3. Sign a short-lived BUD-11 kind-24242 upload authorization scoped to the content hashes and configured Blossom hostnames.
 4. Upload each object using BUD-13 where the server advertises the path-based `PUT` endpoint, otherwise BUD-02.
