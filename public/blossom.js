@@ -94,6 +94,15 @@ export async function fetchUserBlossomServers(relayValue, pubkey, {
       callback(value);
     };
 
+    const finishWithResults = async () => {
+      try {
+        const result = foundEvent ? await parseEvent(foundEvent, pubkey) : [];
+        finish(resolve, result);
+      } catch (error) {
+        finish(reject, error);
+      }
+    };
+
     try {
       socket = new WebSocketImpl(relay.toString());
     } catch (error) {
@@ -101,29 +110,27 @@ export async function fetchUserBlossomServers(relayValue, pubkey, {
       return;
     }
 
-    timer = setTimeout(() => {
-      const result = foundEvent ? parseEvent(foundEvent) : [];
-      finish(resolve, result);
-    }, timeoutMs);
+    timer = setTimeout(() => { void finishWithResults(); }, timeoutMs);
 
     socket.addEventListener('open', () => {
-      socket.send(JSON.stringify(['REQ', subscriptionId, {
-        kinds: [10063],
-        authors: [pubkey],
-        limit: 1,
-      }]));
+      try {
+        socket.send(JSON.stringify(['REQ', subscriptionId, {
+          kinds: [10063],
+          authors: [pubkey],
+          limit: 1,
+        }]));
+      } catch (error) {
+        finish(reject, new Error(`Could not request the BUD-03 server list from ${relay.host}: ${error.message || 'send failed'}.`));
+      }
     });
-    socket.addEventListener('message', async (message) => {
+    socket.addEventListener('message', (message) => {
       let frame;
       try { frame = JSON.parse(message.data); } catch { return; }
       if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
       if (frame[0] === 'EVENT' && frame[2]?.kind === 10063 && frame[2]?.pubkey === pubkey) {
         foundEvent = frame[2];
       }
-      if (frame[0] === 'EOSE') {
-        const result = foundEvent ? parseEvent(foundEvent) : [];
-        finish(resolve, result);
-      }
+      if (frame[0] === 'EOSE') void finishWithResults();
     });
     socket.addEventListener('error', () => {
       finish(reject, new Error(`Could not read the user's BUD-03 server list from ${relay.host}.`));
@@ -134,10 +141,16 @@ export async function fetchUserBlossomServers(relayValue, pubkey, {
   });
 }
 
-function parseEvent(event) {
-  if (!event || event.kind !== 10063 || !Array.isArray(event.tags) || typeof event.id !== 'string' || typeof event.sig !== 'string') {
+async function parseEvent(event, expectedPubkey) {
+  if (!event || event.kind !== 10063 || event.pubkey !== expectedPubkey ||
+      !Array.isArray(event.tags) || !Number.isSafeInteger(event.created_at) ||
+      typeof event.content !== 'string' || !/^[a-f0-9]{64}$/.test(event.id || '') ||
+      !/^[a-f0-9]{128}$/.test(event.sig || '')) {
     throw new Error('The relay returned an invalid kind-10063 server-list event.');
   }
+  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
+  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
+  if (expectedId !== event.id) throw new Error('The BUD-03 event ID does not match its signed fields.');
   const servers = [];
   for (const tag of event.tags) {
     if (!Array.isArray(tag) || tag[0] !== 'server' || typeof tag[1] !== 'string') continue;
