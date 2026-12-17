@@ -68,6 +68,87 @@ export async function probeBlossomServer(serverValue, { fetchImpl = fetch } = {}
   };
 }
 
+export async function fetchUserBlossomServers(relayValue, pubkey, {
+  WebSocketImpl = globalThis.WebSocket,
+  timeoutMs = 9000,
+  subscriptionId = 'open-knowledge-vault-servers',
+} = {}) {
+  const relay = new URL(relayValue.trim());
+  if (relay.protocol !== 'wss:' && relay.protocol !== 'ws:') throw new Error('A wss:// or ws:// relay is required to discover BUD-03 servers.');
+  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
+  if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
+
+  return new Promise((resolve, reject) => {
+    let socket;
+    let settled = false;
+    let timer;
+    let foundEvent = null;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (socket?.readyState === 1) socket.send(JSON.stringify(['CLOSE', subscriptionId]));
+        socket?.close();
+      } catch { /* The request has already settled. */ }
+      callback(value);
+    };
+
+    try {
+      socket = new WebSocketImpl(relay.toString());
+    } catch (error) {
+      reject(new Error(`Could not connect to ${relay.host}: ${error.message || 'connection failed'}.`));
+      return;
+    }
+
+    timer = setTimeout(() => {
+      const result = foundEvent ? parseEvent(foundEvent) : [];
+      finish(resolve, result);
+    }, timeoutMs);
+
+    socket.addEventListener('open', () => {
+      socket.send(JSON.stringify(['REQ', subscriptionId, {
+        kinds: [10063],
+        authors: [pubkey],
+        limit: 1,
+      }]));
+    });
+    socket.addEventListener('message', async (message) => {
+      let frame;
+      try { frame = JSON.parse(message.data); } catch { return; }
+      if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
+      if (frame[0] === 'EVENT' && frame[2]?.kind === 10063 && frame[2]?.pubkey === pubkey) {
+        foundEvent = frame[2];
+      }
+      if (frame[0] === 'EOSE') {
+        const result = foundEvent ? parseEvent(foundEvent) : [];
+        finish(resolve, result);
+      }
+    });
+    socket.addEventListener('error', () => {
+      finish(reject, new Error(`Could not read the user's BUD-03 server list from ${relay.host}.`));
+    });
+    socket.addEventListener('close', () => {
+      if (!settled) finish(reject, new Error(`${relay.host} closed before the server list was returned.`));
+    });
+  });
+}
+
+function parseEvent(event) {
+  if (!event || event.kind !== 10063 || !Array.isArray(event.tags) || typeof event.id !== 'string' || typeof event.sig !== 'string') {
+    throw new Error('The relay returned an invalid kind-10063 server-list event.');
+  }
+  const servers = [];
+  for (const tag of event.tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'server' || typeof tag[1] !== 'string') continue;
+    try {
+      const server = normalizeBlossomServer(tag[1]);
+      if (!servers.includes(server.origin)) servers.push(server.origin);
+    } catch { /* Invalid or non-HTTPS server hints are ignored. */ }
+  }
+  return servers;
+}
+
 export async function probeNostrRelay(relayValue, { WebSocketImpl = globalThis.WebSocket, timeoutMs = 7000 } = {}) {
   const url = new URL(relayValue.trim());
   if (url.protocol !== 'wss:' && url.protocol !== 'ws:') throw new Error('Relay URLs must use wss:// or ws://.');
