@@ -1240,12 +1240,13 @@ async function discoverBlossomServers() {
   try {
     const { pubkey } = await requireCurrentIdentity();
     const results = await Promise.allSettled(relays.map((relay) => fetchUserBlossomServerList(relay, pubkey)));
-    const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly)
+    const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly && !result.value.emptyOnly)
       .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt || left.eventId.localeCompare(right.eventId));
     const failed = results.filter((result) => result.status === 'rejected').length;
     const invalidEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
+    const partialSources = results.filter((result) => result.status === 'fulfilled' && (result.value?.partial || result.value?.timedOut)).length;
     if (!lists.length) {
-      status.textContent = 'No valid kind-10063 list was found. Queried ' + relays.length + ' relay(s); ' + failed + ' query failure(s); ignored ' + invalidEvents + ' invalid event(s). You can enter HTTPS Blossom origins manually.';
+      status.textContent = 'No valid kind-10063 list was found. Queried ' + relays.length + ' relay(s); ' + failed + ' query failure(s); ' + partialSources + ' partial/timeout source(s); ignored ' + invalidEvents + ' invalid event(s). You can enter HTTPS Blossom origins manually.';
       showToast('No BUD-03 server list found for this account.', 'error');
       return;
     }
@@ -1253,7 +1254,7 @@ async function discoverBlossomServers() {
     addRelayValues(form.elements.servers, latest.servers);
     const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
     status.textContent = 'Latest valid BUD-03 list from ' + latest.sourceRelay + ' · updated ' + date + ' · ' + latest.servers.length +
-      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed; ignored ' + invalidEvents + ' invalid event(s). Event ID and BIP-340 Schnorr signature verified. The event is still a user-published server hint; probe each server and review manually.';
+      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed; ' + partialSources + ' partial/timeout source(s); ignored ' + invalidEvents + ' invalid event(s). Event ID and BIP-340 Schnorr signature verified. The event is still a user-published server hint; probe each server and review manually.';
     showToast('Latest BUD-03 server suggestions added to the editable field. Nothing uploaded or auto-saved.');
   } catch (error) {
     status.textContent = error.message || 'BUD-03 server discovery failed.';
@@ -1295,7 +1296,7 @@ async function discoverNostrRelays() {
     const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
     status.textContent = 'Latest valid NIP-65 list from ' + latest.sourceRelay + ' · updated ' + date + '. ' +
       latest.readRelays.length + ' read, ' + latest.writeRelays.length + ' write, ' + latest.bothRelays.length + ' both-role relay(s). ' +
-      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s); ignored ' + invalidEvents + ' invalid event(s). Event ID and BIP-340 Schnorr signature verified. Review the separated relay roles and save manually.';
+      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s); ' + partialSources + ' partial/timeout source(s); ignored ' + invalidEvents + ' invalid event(s). Event ID and BIP-340 Schnorr signature verified. Review the separated relay roles and save manually.';
     setText('#relayDirectoryStatus', 'NIP-65 list found for npub ending ' + nostrAccount.npub.slice(-10) + '. Read and write roles have been separated.');
     showToast('NIP-65 read/write suggestions added to separate editable fields.');
   } catch (error) {
@@ -1324,6 +1325,7 @@ async function discoverPublicRelays() {
     const results = await Promise.allSettled(bootstrap.map((relay) => discoverNip66Relays(relay, { limit: 180, timeoutMs: 7000 })));
     const failed = results.filter((result) => result.status === 'rejected').length;
     const invalidMonitorEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
+    const partialDirectorySources = results.filter((result) => result.status === 'fulfilled' && (result.value?.partial || result.value?.timedOut)).length;
     const byUrl = new Map();
     for (const result of results) {
       if (result.status !== 'fulfilled') continue;
@@ -1406,7 +1408,7 @@ async function discoverPublicRelays() {
     renderRelayDirectoryResults(tested);
     const liveCount = tested.filter((item) => item.live).length;
     status.textContent = 'NIP-66 reported ' + candidates.length + ' candidate(s); ' + liveCount + ' of ' + tested.length +
-      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed; ignored ' + invalidMonitorEvents + ' invalid monitor event(s). BIP-340 signatures and event IDs are verified; monitor reports and NIP-11 details remain self-reported. Write-restricted or auth/payment/PoW-gated relays are marked read-only because this client does not yet satisfy those policies.';
+      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed; ' + partialDirectorySources + ' partial/timeout source(s); ignored ' + invalidMonitorEvents + ' invalid monitor event(s). BIP-340 signatures and event IDs are verified; monitor reports and NIP-11 details remain self-reported. Write-restricted or auth/payment/PoW-gated relays are marked read-only because this client does not yet satisfy those policies.';
   } catch (error) {
     status.textContent = error.message || 'NIP-66 relay discovery failed.';
     showToast(status.textContent, 'error');
