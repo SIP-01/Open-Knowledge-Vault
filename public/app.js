@@ -1,5 +1,5 @@
-import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization } from './blossom.js';
+import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl } from './core.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -121,9 +121,10 @@ function loadSettings() {
       relays: Array.isArray(stored.relays) ? stored.relays : [],
       siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
       siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
+      gatewayHost: typeof stored.gatewayHost === 'string' ? stored.gatewayHost : 'nsite.lol',
     };
   } catch {
-    return { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault' };
+    return { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault', gatewayHost: 'nsite.lol' };
   }
 }
 
@@ -217,10 +218,7 @@ function metadataDuplicate(record) {
 }
 
 function importMetadataRecord(record) {
-  if (metadataDuplicate(record)) {
-    showToast('This work is already in your catalogue (matched by source ID or DOI).');
-    return;
-  }
+  if (metadataDuplicate(record)) return false;
   const imported = {
     ...record,
     id: crypto.randomUUID(),
@@ -235,12 +233,34 @@ function importMetadataRecord(record) {
     updatedAt: Date.now(),
   };
   records.push(imported);
-  if (!saveCatalog()) {
-    records = records.filter((item) => item.id !== imported.id);
-    return;
+  return true;
+}
+
+function sourceLabel(provider) {
+  return ({
+    openalex: 'OPENALEX · CC0 METADATA',
+    crossref: 'CROSSREF · PUBLIC BIBLIOGRAPHIC METADATA',
+    'project-gutenberg': 'PROJECT GUTENBERG · CATALOGUE METADATA',
+  })[provider] || String(provider || 'PUBLIC INDEX').toUpperCase();
+}
+
+function importMetadataPage() {
+  let imported = 0;
+  let duplicates = 0;
+  for (const record of discoveryState.results) {
+    if (metadataDuplicate(record)) {
+      duplicates += 1;
+      continue;
+    }
+    if (importMetadataRecord(record)) imported += 1;
+  }
+  if (imported && !saveCatalog()) {
+    // Metadata remains in memory if the browser storage quota is exhausted; do not claim persistence.
+    showToast('Imported records are only in memory because browser storage failed. Export a backup immediately.', 'error');
+  } else {
+    showToast(`Imported ${imported} metadata record(s)${duplicates ? `; skipped ${duplicates} duplicate(s)` : ''}. No full-text files were copied.`);
   }
   renderDiscovery();
-  showToast('Bibliographic metadata imported. The underlying work remains metadata-only until its rights are verified.');
 }
 
 function renderDiscovery() {
@@ -262,12 +282,19 @@ function renderDiscovery() {
     meta.textContent = `${result.authors?.slice(0, 4).join(', ') || 'Author not indexed'}${result.year ? ` · ${result.year}` : ''}${result.identifier ? ` · ${result.identifier}` : ''}`;
     const source = document.createElement('p');
     source.className = 'discovery-source';
-    source.textContent = `${result.sourceProvider === 'openalex' ? 'OPENALEX · CC0 METADATA' : 'CROSSREF · PUBLIC METADATA'} · METADATA ONLY`;
+    source.textContent = `${sourceLabel(result.sourceProvider)} · METADATA ONLY`;
     copy.append(title, meta, source);
+    if (result.usCopyrightStatus === 'reported-public-domain-us') {
+      const rightsNote = document.createElement('p');
+      rightsNote.className = 'discovery-rights-note';
+      rightsNote.textContent = 'Project Gutenberg reports public domain in the US only. Check local copyright before preserving or redistributing the file.';
+      copy.append(rightsNote);
+    }
     if (result.openAccessUrl || result.sourceUrl) {
       const links = document.createElement('div');
       links.className = 'record-links';
-      for (const [label, href] of [['Work record ↗', result.sourceUrl], ['Possible open-access location ↗', result.openAccessUrl]]) {
+      const openLabel = result.sourceProvider === 'project-gutenberg' ? 'Read / download at source ↗' : 'Possible open-access location ↗';
+      for (const [label, href] of [['Source record ↗', result.sourceUrl], [openLabel, result.openAccessUrl]]) {
         if (!href) continue;
         const link = document.createElement('a');
         link.href = href;
@@ -286,12 +313,21 @@ function renderDiscovery() {
     const exists = metadataDuplicate(result);
     button.disabled = exists;
     button.textContent = exists ? 'Already catalogued' : '+ Add metadata';
-    button.addEventListener('click', () => importMetadataRecord(result));
+    button.addEventListener('click', () => {
+      if (importMetadataRecord(result)) {
+        if (!saveCatalog()) return;
+        showToast('Metadata imported. The underlying work remains metadata-only.');
+        renderDiscovery();
+      } else {
+        showToast('This record is already in your catalogue.');
+      }
+    });
     actions.append(button);
     card.append(copy, actions);
     container.append(card);
   }
   $('#discoveryMore').hidden = !discoveryState.nextToken || discoveryState.loading;
+  $('#discoveryImportPage').hidden = !discoveryState.results.length || discoveryState.loading;
   $('#discoverySearch').disabled = discoveryState.loading;
   $('#discoveryProvider').disabled = discoveryState.loading;
   $('#discoveryQuery').disabled = discoveryState.loading;
@@ -320,8 +356,9 @@ async function runMetadataSearch(loadMore = false) {
       : result.records;
     discoveryState.nextToken = result.nextToken;
     discoveryState.total = result.total;
+    const providerName = provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : 'Project Gutenberg';
     $('#discoveryStatus').textContent = discoveryState.results.length
-      ? `Loaded ${discoveryState.results.length} metadata records from ${provider === 'openalex' ? 'OpenAlex' : 'Crossref'}. Full-text content was not downloaded.`
+      ? `Loaded ${discoveryState.results.length} metadata records from ${providerName}. Full-text content was not downloaded.`
       : 'No records matched that search. Try another title, author or subject.';
   } catch (error) {
     $('#discoveryStatus').textContent = error.message || 'Metadata search failed.';
@@ -612,6 +649,7 @@ function populateSettingsForm() {
   form.elements.relays.value = settings.relays.join('\n');
   form.elements.siteId.value = settings.siteId;
   form.elements.siteTitle.value = settings.siteTitle;
+  form.elements.gatewayHost.value = settings.gatewayHost || 'nsite.lol';
 }
 
 function handleSettingsSubmit(event) {
@@ -621,8 +659,15 @@ function handleSettingsSubmit(event) {
   const relayValues = splitLines(form.elements.relays.value);
   const siteId = form.elements.siteId.value.trim();
   const siteTitle = safeText(form.elements.siteTitle.value).slice(0, 100);
+  const gatewayHost = form.elements.gatewayHost.value.trim().toLowerCase();
   if (!validateNamedSiteId(siteId)) {
     showToast('The Nsite identifier must be 1–13 lowercase letters, digits or hyphens, and cannot end in a hyphen.', 'error');
+    return;
+  }
+  try {
+    buildNamedSiteUrl('a'.repeat(64), siteId, gatewayHost);
+  } catch (error) {
+    showToast(error.message || 'Invalid Nsite gateway hostname.', 'error');
     return;
   }
   for (const server of serverValues) {
@@ -649,7 +694,7 @@ function handleSettingsSubmit(event) {
       return;
     }
   }
-  settings = { servers: [...new Set(serverValues)], relays: [...new Set(relayValues)], siteId, siteTitle };
+  settings = { servers: [...new Set(serverValues)], relays: [...new Set(relayValues)], siteId, siteTitle, gatewayHost };
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK CONFIGURED' : 'LOCAL WORKSPACE');
   closeDialog('settingsDialog');
@@ -738,6 +783,8 @@ function wireEvents() {
     runMetadataSearch(false);
   });
   $('#discoveryMore').addEventListener('click', () => runMetadataSearch(true));
+  $('#discoveryImportPage').addEventListener('click', importMetadataPage);
+  $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
   $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
   $('#recordForm').addEventListener('submit', handleRecordSubmit);
