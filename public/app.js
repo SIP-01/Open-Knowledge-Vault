@@ -286,7 +286,9 @@ async function processNip55Callback() {
 
 async function requireCurrentIdentity(preferredMode = '') {
   const signer = preferredMode === 'nip07' ? window.nostr : preferredMode === 'nip55' ? createNip55Provider() : getActiveSigner();
-  if (typeof signer.getPublicKey !== 'function') throw new Error('The active signer does not expose getPublicKey().');
+  if (!signer || typeof signer.getPublicKey !== 'function' || typeof signer.signEvent !== 'function') {
+    throw new Error('No compatible signer is available. Install a NIP-07 browser extension or use Amber on Android.');
+  }
   const pubkey = await signer.getPublicKey();
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid 64-character public key.');
   const signerMode = preferredMode || (signer === window.nostr ? 'nip07' : (nostrAccount?.signerMode || 'nip07'));
@@ -302,7 +304,7 @@ async function connectNostrAccount() {
   const status = $('#accountInlineStatus');
   button.disabled = true;
   button.textContent = 'Connecting signer…';
-  status.textContent = 'Requesting your public key from an installed NIP-07 browser signer. No private key is requested.';
+  status.textContent = 'Requesting your public key from the selected Nostr signer. No private key is requested.';
   try {
     if (!window.nostr && /Android/i.test(navigator.userAgent)) {
       beginNip55PublicKeyRequest();
@@ -317,7 +319,7 @@ async function connectNostrAccount() {
     showToast(status.textContent, 'error');
   } finally {
     button.disabled = false;
-    button.textContent = accountConnected ? 'Refresh signer connection' : 'Connect browser signer';
+    button.textContent = accountConnected ? 'Refresh signer connection' : 'Connect Nostr account';
     renderAccountState();
   }
 }
