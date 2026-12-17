@@ -3,7 +3,7 @@
   "$id": "https://github.com/SIP-01/Open-Knowledge-Vault/blob/main/schemas/okv-catalog-v1.schema.json",
   "title": "Open Knowledge Vault Catalog Export v1",
   "type": "object",
-  "additionalProperties": false,
+  "additionalProperties": true,
   "required": [
     "format",
     "generated_at",
@@ -26,7 +26,7 @@
     },
     "nsite": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "d",
         "catalog_path"
@@ -78,7 +78,7 @@
   "$defs": {
     "identifier": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "scheme",
         "value"
@@ -100,7 +100,7 @@
     },
     "source": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "kind",
         "uri"
@@ -128,7 +128,7 @@
     },
     "work": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "id",
         "title",
@@ -177,7 +177,7 @@
     },
     "edition": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "id",
         "work_id",
@@ -222,7 +222,7 @@
     },
     "rights": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "status",
         "basis",
@@ -270,7 +270,7 @@
         },
         "attestation": {
           "type": "object",
-          "additionalProperties": false,
+          "additionalProperties": true,
           "required": [
             "attester_pubkey",
             "attested_at",
@@ -373,7 +373,7 @@
     },
     "file_event": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "kind",
         "event_id"
@@ -397,7 +397,7 @@
     },
     "replica": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "endpoint",
         "status"
@@ -456,7 +456,7 @@
     },
     "asset": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "id",
         "edition_id",
@@ -513,7 +513,7 @@
     },
     "collection": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "id",
         "title",
