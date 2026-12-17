@@ -702,6 +702,104 @@ function handleSettingsSubmit(event) {
   showToast('Network configuration saved in this browser.');
 }
 
+function renderSetupResults(rows, state) {
+  const container = $('#nsiteSetupResults');
+  container.replaceChildren();
+  rows.forEach((row, index) => {
+    const item = document.createElement('div');
+    item.className = 'setup-row';
+    const mark = document.createElement('span');
+    mark.className = 'setup-mark';
+    mark.textContent = String(index + 1).padStart(2, '0');
+    const copy = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = row.title;
+    const detail = document.createElement('small');
+    detail.textContent = row.detail;
+    copy.append(title, detail);
+    const status = document.createElement('span');
+    status.className = 'setup-status ' + (row.ok ? 'ok' : 'bad');
+    status.textContent = row.ok ? 'Ready' : 'Needs attention';
+    item.append(mark, copy, status);
+    container.append(item);
+  });
+  const stateElement = $('#nsiteSetupState');
+  stateElement.textContent = state;
+  stateElement.classList.toggle('ready', state === 'READY TO PUBLISH');
+  stateElement.classList.toggle('problem', state !== 'READY TO PUBLISH');
+}
+
+async function runNsiteSetupChecks() {
+  const button = $('#checkNsiteSetup');
+  button.disabled = true;
+  button.textContent = 'Checking endpoints…';
+  $('#nsiteSetupState').textContent = 'CHECKING';
+  const form = $('#settingsForm');
+  const servers = [...new Set(splitLines(form.elements.servers.value))];
+  const relays = [...new Set(splitLines(form.elements.relays.value))];
+  const rows = [];
+
+  let signerOk = false;
+  try {
+    const signer = getNostrExtension();
+    if (typeof signer.getPublicKey !== 'function') throw new Error('The NIP-07 extension does not expose getPublicKey().');
+    const pubkey = await signer.getPublicKey();
+    if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
+    signerOk = true;
+    rows.push({ title: 'NIP-07 signer', detail: 'Unlocked signer detected · pubkey …' + pubkey.slice(-8) + '. No signing request was made.', ok: true });
+  } catch (error) {
+    rows.push({ title: 'NIP-07 signer', detail: error.message || 'Unlock a NIP-07 compatible browser signer.', ok: false });
+  }
+
+  if (!servers.length) {
+    rows.push({ title: 'Blossom storage', detail: 'Add at least one HTTPS Blossom server. No upload was attempted.', ok: false });
+  } else {
+    const serverResults = await Promise.allSettled(servers.map((server) => probeBlossomServer(server)));
+    serverResults.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        const value = result.value;
+        rows.push({
+          title: value.server,
+          detail: value.bud13
+            ? 'Read probe passed · BUD-13 path upload advertised. Real upload and read-back verification still required.'
+            : 'Read probe passed · BUD-13 not advertised. BUD-02 fallback will be tested during the first real upload.',
+          ok: true,
+        });
+      } else {
+        rows.push({
+          title: servers[index],
+          detail: result.reason?.message || 'Storage probe failed or browser CORS blocked the request.',
+          ok: false,
+        });
+      }
+    });
+  }
+
+  if (!relays.length) {
+    rows.push({ title: 'Nostr relays', detail: 'Add at least one wss:// relay. No event was published.', ok: false });
+  } else {
+    const relayResults = await Promise.allSettled(relays.map((relay) => probeNostrRelay(relay)));
+    relayResults.forEach((result, index) => {
+      rows.push(result.status === 'fulfilled'
+        ? { title: result.value.relay, detail: 'WebSocket handshake succeeded. No event was published.', ok: true }
+        : { title: relays[index], detail: result.reason?.message || 'Relay handshake failed.', ok: false });
+    });
+  }
+
+  const storageOk = rows.some((row) => row.title.startsWith('https://') && row.ok);
+  const relaysOk = rows.some((row) => (row.title.startsWith('wss://') || row.title.startsWith('ws://')) && row.ok);
+  const allReady = signerOk && storageOk && relaysOk;
+  renderSetupResults(rows, allReady ? 'READY TO PUBLISH' : 'NEEDS ATTENTION');
+  button.disabled = false;
+  button.textContent = 'Run read-only setup check ↗';
+  if (allReady) {
+    showToast('Nsite prerequisites passed. No files have been uploaded and no events have been signed or published.');
+  } else {
+    showToast('Nsite setup needs attention. Review the failed checks above.', 'error');
+  }
+  return allReady;
+}
+
 async function prepareNsiteAssets() {
   const staticPaths = [
     ['/index.html', 'text/html; charset=utf-8'],
@@ -754,7 +852,15 @@ async function runNsitePublication() {
       description: 'Independent rights-aware catalogue for public-domain, openly licensed and explicitly authorized works.',
       source: 'https://github.com/SIP-01/Open-Knowledge-Vault',
     });
-    resultElement.textContent = `PUBLISHED · NIP-5A named site\nManifest · kind 35128 · d=${settings.siteId}\n${result.event.id}\nSnapshot · kind 5128\n${result.snapshot.id}\n\nSite assets read-back verified: ${result.assets.length}\nBlossom hints: ${result.serverHints.join(', ')}\nRelays acknowledged: ${result.relays.map((relay) => relay.relay).join(', ')}\n\nBoth signed events are ready to copy from this browser session.`;
+    const namedSiteUrl = buildNamedSiteUrl(result.event.pubkey, settings.siteId, settings.gatewayHost || 'nsite.lol');
+    resultElement.textContent = `PUBLISHED · NIP-5A named site\nManifest · kind 35128 · d=${settings.siteId}\n${result.event.id}\nSnapshot · kind 5128\n${result.snapshot.id}\n\nGateway URL · ${namedSiteUrl}\nSite assets read-back verified: ${result.assets.length}\nBlossom hints: ${result.serverHints.join(', ')}\nRelays acknowledged: ${result.relays.map((relay) => relay.relay).join(', ')}\n\nBoth signed events are ready to copy from this browser session.`;
+    const gatewayLink = document.createElement('a');
+    gatewayLink.href = namedSiteUrl;
+    gatewayLink.target = '_blank';
+    gatewayLink.rel = 'noopener noreferrer';
+    gatewayLink.className = 'gateway-result-link';
+    gatewayLink.textContent = 'Open published Nsite ↗';
+    resultElement.append(gatewayLink, document.createElement('br'));
     const copy = document.createElement('button');
     copy.className = 'button button-small button-outline';
     copy.type = 'button';
@@ -763,7 +869,7 @@ async function runNsitePublication() {
       await navigator.clipboard.writeText(JSON.stringify({ manifest: result.event, snapshot: result.snapshot }, null, 2));
       showToast('Both signed Nsite events copied.');
     });
-    resultElement.append(document.createElement('br'), copy);
+    resultElement.append(copy);
     setText('#metricStatus', 'PUBLISHED');
     setText('#metricStatusCaption', 'Nsite manifest acknowledged by relay(s)');
     prereq.textContent = 'The site snapshot is published. Later edits require another publication.';
