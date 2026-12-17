@@ -934,7 +934,8 @@ function wireEvents() {
   });
   $('#discoveryMore').addEventListener('click', () => runMetadataSearch(true));
   $('#discoveryImportPage').addEventListener('click', importMetadataPage);
-  $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);\n  $('#discoverBlossomServers').addEventListener('click', discoverBlossomServers);
+  $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
+  $('#discoverBlossomServers').addEventListener('click', discoverBlossomServers);
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
   $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
   $('#recordForm').addEventListener('submit', handleRecordSubmit);
