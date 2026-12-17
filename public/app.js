@@ -679,7 +679,7 @@ function makeAction(label, symbol, recordId, action, extraClass = '') {
 }
 
 function recordMatches(record, query) {
-  const haystack = [record.title, ...(record.authors || []), record.identifier, record.year, record.notes, record.sourceUrl, record.rightsEvidence, record.fileName, record.fileHash]
+  const haystack = [record.title, ...(record.authors || []), ...(record.subjects || []), record.identifier, record.sourceCoordinate, record.year, record.notes, record.sourceUrl, record.rightsEvidence, record.fileName, record.fileHash]
     .join(' ').toLowerCase();
   return haystack.includes(query.toLowerCase());
 }
@@ -886,9 +886,12 @@ async function runMetadataSearch(loadMore = false) {
     discoveryState.nextToken = result.nextToken;
     discoveryState.total = result.total;
     const providerName = provider === 'nostr' ? 'Nostr Archive / nostrXiv relays' : provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : provider === 'project-gutenberg' ? 'Project Gutenberg' : provider === 'internet-archive' ? 'Internet Archive' : 'Public metadata';
+    const relayWarning = provider === 'nostr' && result.partial
+      ? ` ${result.relaysFailed} relay(s) failed or returned incomplete results; ${result.relaysQueried} responded.`
+      : '';
     $('#discoveryStatus').textContent = discoveryState.results.length
-      ? `Loaded ${discoveryState.results.length} metadata records from ${providerName}. Full-text content was not downloaded.`
-      : 'No records matched that search. Try another title, author or subject.';
+      ? `Loaded ${discoveryState.results.length} metadata records from ${providerName}.${relayWarning} Full-text content was not downloaded.`
+      : `No records matched that search. Try another title, author or subject.${relayWarning}`;
   } catch (error) {
     $('#discoveryStatus').textContent = error.message || 'Metadata search failed.';
     showToast(error.message || 'Metadata search failed.', 'error');
