@@ -95,6 +95,10 @@ function nip55CallbackUrl(resultName, state) {
 }
 
 function beginNip55PublicKeyRequest() {
+  const currentPending = readNip55StoredValue(NIP55_PENDING_KEY);
+  if (currentPending?.action === 'sign_event' && Date.now() - Number(currentPending.createdAt || 0) <= 10 * 60 * 1000) {
+    throw new Error('An Amber signing request is already in progress. Approve or reject that request before reconnecting.');
+  }
   const state = crypto.randomUUID();
   try {
     localStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
@@ -216,11 +220,11 @@ function createNip55Provider() {
 }
 
 function getActiveSigner() {
+  if (nostrAccount?.signerMode === 'nip55') return createNip55Provider();
   if (typeof window !== 'undefined' && window.nostr &&
       typeof window.nostr.getPublicKey === 'function' && typeof window.nostr.signEvent === 'function') {
     return window.nostr;
   }
-  if (nostrAccount?.signerMode === 'nip55') return createNip55Provider();
   return getNostrExtension();
 }
 
@@ -280,12 +284,12 @@ async function processNip55Callback() {
   }
 }
 
-async function requireCurrentIdentity() {
-  const signer = getActiveSigner();
+async function requireCurrentIdentity(preferredMode = '') {
+  const signer = preferredMode === 'nip07' ? window.nostr : preferredMode === 'nip55' ? createNip55Provider() : getActiveSigner();
   if (typeof signer.getPublicKey !== 'function') throw new Error('The active signer does not expose getPublicKey().');
   const pubkey = await signer.getPublicKey();
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid 64-character public key.');
-  const signerMode = signer === window.nostr ? 'nip07' : (nostrAccount?.signerMode || 'nip07');
+  const signerMode = preferredMode || (signer === window.nostr ? 'nip07' : (nostrAccount?.signerMode || 'nip07'));
   nostrAccount = { pubkey, npub: encodeNpub(pubkey), signerMode, connectedAt: Date.now() };
   accountConnected = true;
   persistRememberedAccount();
@@ -304,7 +308,7 @@ async function connectNostrAccount() {
       beginNip55PublicKeyRequest();
       return;
     }
-    await requireCurrentIdentity();
+    await requireCurrentIdentity('nip07');
     status.textContent = 'Connected. Your public npub is available below; private keys remain in your signer.';
     showToast('Nostr signer connected. Only your public identity is shown in this app.');
   } catch (error) {
