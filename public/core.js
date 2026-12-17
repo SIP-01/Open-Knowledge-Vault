@@ -53,6 +53,24 @@ export function validateNamedSiteId(value) {
   return typeof value === 'string' && /^[a-z0-9-]{1,13}$/.test(value) && !value.endsWith('-');
 }
 
+export function buildNamedSiteUrl(pubkey, d = 'vault', gatewayHost = 'nsite.lol') {
+  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) {
+    throw new Error('Named-site URL requires a 64-character hexadecimal public key.');
+  }
+  if (!validateNamedSiteId(d)) throw new Error('A valid Nsite identifier is required.');
+  const hostValue = String(gatewayHost || '').trim().toLowerCase();
+  let host;
+  try { host = new URL('https://' + hostValue); } catch { throw new Error('Gateway must be a hostname only, without a scheme or path.'); }
+  if (host.protocol !== 'https:' || host.username || host.password || host.port ||
+      host.pathname !== '/' || host.search || host.hash || host.hostname !== hostValue ||
+      !hostValue.includes('.')) {
+    throw new Error('Gateway must be a hostname only, without a scheme or path.');
+  }
+  const pubkeyB36 = BigInt('0x' + pubkey).toString(36).padStart(50, '0');
+  if (pubkeyB36.length !== 50) throw new Error('Public key could not be encoded as a canonical NIP-5A label.');
+  return 'https://' + pubkeyB36 + d + '.' + hostValue + '/';
+}
+
 export async function buildNsiteManifest({ assets, d = 'vault', title = 'Open Knowledge Vault', description = '', servers = [], createdAt = Math.floor(Date.now() / 1000) }) {
   if (!validateNamedSiteId(d)) throw new Error('Nsite ID must be 1–13 lowercase letters, digits or hyphens, and cannot end in a hyphen.');
   if (!Array.isArray(assets) || assets.length === 0) throw new Error('At least one site asset is required.');
