@@ -28,6 +28,26 @@ test('optional discovery and network features stay out of the initial static mod
 
 const indexSource = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 
+
+test('network onboarding exposes editable free Blossom starters and relay discovery routes', () => {
+  for (const value of [
+    'https://blossom.nostr.build',
+    'https://blossom.oslim.dev',
+    'https://blossom.nodana.app',
+    'https://blossomservers.com/',
+    'https://nsite.lol/sites?sort=name',
+    'https://nostrmap.com/find/',
+    'https://lnvps.net/apps',
+    'id="addBlossomStarters"',
+    'id="checkBlossomServers"',
+    'id="clearBlossomServers"',
+    'id="discoverBlossomServers"',
+    'id="addStarterWriteRelays"',
+  ]) {
+    assert.ok(indexSource.includes(value), `Expected onboarding UI to contain ${value}`);
+  }
+});
+
 test('brand home link does not override its visible accessible name', () => {
   const brandAnchor = indexSource.match(/<a class="brand"[^>]*>/)?.[0] || '';
   assert.notEqual(brandAnchor, '', 'the branded home link should exist');
