@@ -1287,7 +1287,7 @@ async function discoverNostrRelays() {
     const invalidEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
     const partialSources = results.filter((result) => result.status === 'fulfilled' && (result.value?.partial || result.value?.timedOut)).length;
     if (!lists.length) {
-      status.textContent = 'No valid NIP-65 list found for this account. Queried ' + bootstrap.length + ' relay(s); ' + failed + ' failed; ignored ' + invalidEvents + ' invalid event(s). Add relays manually or use NIP-66 public discovery.';
+      status.textContent = 'No valid NIP-65 list found for this account. Queried ' + bootstrap.length + ' relay(s); ' + failed + ' failed; ' + partialSources + ' partial/timeout source(s); ignored ' + invalidEvents + ' invalid event(s). Add relays manually or use NIP-66 public discovery.';
       showToast('No NIP-65 relay list found. Your current relay settings were left untouched.', 'error');
       return;
     }
@@ -1348,7 +1348,8 @@ async function discoverPublicRelays() {
           monitorCount: reporters.size,
           sourceCount: (previous.sourceCount || 1) + 1,
         };
-        if (candidate.lastReportedAt > previous.lastReportedAt) {
+        if (candidate.lastReportedAt > previous.lastReportedAt ||
+            (candidate.lastReportedAt === previous.lastReportedAt && candidate.lastEventId && candidate.lastEventId < previous.lastEventId)) {
           Object.assign(merged, candidate, {
             monitorPubkeys: [...reporters],
             monitorCount: reporters.size,
@@ -1373,7 +1374,9 @@ async function discoverPublicRelays() {
         const probe = await probeNostrRelay(candidate.url, { timeoutMs: 5000 });
         let nip11 = null;
         try { nip11 = await fetchNip11Info(candidate.url, { timeoutMs: 5000 }); } catch { /* NIP-11 may be blocked by CORS or disabled. */ }
-        const limitations = nip11?.limitation || {};
+        const limitations = nip11?.limitation && Object.keys(nip11.limitation).length
+          ? nip11.limitation
+          : (candidate.limitations || {});
         const requirements = candidate.requirements || [];
         const requirementBlocksWrites = requirements.some((value) =>
           !value.startsWith('!') && ['auth', 'writes', 'payment', 'pow'].includes(value));
