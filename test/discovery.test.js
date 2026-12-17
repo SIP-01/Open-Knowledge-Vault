@@ -167,7 +167,7 @@ test('Internet Archive metadata search bounds results, restricts mediatype and p
     requested = new URL(url);
     return new Response(JSON.stringify({
       response: {
-        numFound: 53,
+        numFound: 153,
         docs: [
           { identifier: 'frankenstein-01', title: 'Frankenstein', creator: 'Mary Shelley', year: '1818', mediatype: 'texts' },
         ],
@@ -186,7 +186,7 @@ test('Internet Archive metadata search bounds results, restricts mediatype and p
     'identifier', 'title', 'creator', 'year', 'date', 'mediatype', 'collection',
   ]);
   assert.equal(result.provider, 'internet-archive');
-  assert.equal(result.total, 53);
+  assert.equal(result.total, 153);
   assert.equal(result.nextToken, '3');
   assert.equal(result.records[0].sourceProvider, 'internet-archive');
   assert.equal(result.records[0].openAccessUrl, '');
