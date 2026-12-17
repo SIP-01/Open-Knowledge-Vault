@@ -104,7 +104,7 @@ function normalizeRelayUrl(value, { secureOnly = false } = {}) {
   return url.toString();
 }
 
-async function queryRelayEvents(relayValue, subscriptionId, filter, {
+export async function queryRelayEvents(relayValue, subscriptionId, filter, {
   WebSocketImpl = globalThis.WebSocket,
   timeoutMs = 9000,
 } = {}) {
