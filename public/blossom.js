@@ -162,6 +162,103 @@ async function parseEvent(event, expectedPubkey) {
   return servers;
 }
 
+export async function fetchUserWriteRelays(relayValue, pubkey, {
+  WebSocketImpl = globalThis.WebSocket,
+  timeoutMs = 9000,
+  subscriptionId = 'open-knowledge-vault-relays',
+} = {}) {
+  const relay = new URL(relayValue.trim());
+  if (relay.protocol !== 'wss:' && relay.protocol !== 'ws:') throw new Error('A wss:// or ws:// bootstrap relay is required to discover NIP-65 relays.');
+  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
+  if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
+
+  return new Promise((resolve, reject) => {
+    let socket;
+    let settled = false;
+    let timer;
+    let foundEvent = null;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (socket?.readyState === 1) socket.send(JSON.stringify(['CLOSE', subscriptionId]));
+        socket?.close();
+      } catch { /* The request has already settled. */ }
+      callback(value);
+    };
+
+    const finishWithResults = async () => {
+      try {
+        const result = foundEvent ? await parseNip65Event(foundEvent, pubkey) : [];
+        finish(resolve, result);
+      } catch (error) {
+        finish(reject, error);
+      }
+    };
+
+    try {
+      socket = new WebSocketImpl(relay.toString());
+    } catch (error) {
+      reject(new Error(`Could not connect to ${relay.host}: ${error.message || 'connection failed'}.`));
+      return;
+    }
+
+    timer = setTimeout(() => { void finishWithResults(); }, timeoutMs);
+    socket.addEventListener('open', () => {
+      try {
+        socket.send(JSON.stringify(['REQ', subscriptionId, {
+          kinds: [10002],
+          authors: [pubkey],
+          limit: 1,
+        }]));
+      } catch (error) {
+        finish(reject, new Error(`Could not request the NIP-65 relay list from ${relay.host}: ${error.message || 'send failed'}.`));
+      }
+    });
+    socket.addEventListener('message', (message) => {
+      let frame;
+      try { frame = JSON.parse(message.data); } catch { return; }
+      if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
+      if (frame[0] === 'EVENT' && frame[2]?.kind === 10002 && frame[2]?.pubkey === pubkey) {
+        foundEvent = frame[2];
+      }
+      if (frame[0] === 'EOSE') void finishWithResults();
+    });
+    socket.addEventListener('error', () => {
+      finish(reject, new Error(`Could not read the user's NIP-65 relay list from ${relay.host}.`));
+    });
+    socket.addEventListener('close', () => {
+      if (!settled) finish(reject, new Error(`${relay.host} closed before the NIP-65 relay list was returned.`));
+    });
+  });
+}
+
+async function parseNip65Event(event, expectedPubkey) {
+  if (!event || event.kind !== 10002 || event.pubkey !== expectedPubkey ||
+      !Array.isArray(event.tags) || !Number.isSafeInteger(event.created_at) ||
+      typeof event.content !== 'string' || !/^[a-f0-9]{64}$/.test(event.id || '') ||
+      !/^[a-f0-9]{128}$/.test(event.sig || '')) {
+    throw new Error('The relay returned an invalid kind-10002 relay-list event.');
+  }
+  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
+  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
+  if (expectedId !== event.id) throw new Error('The NIP-65 event ID does not match its signed fields.');
+  const relays = [];
+  for (const tag of event.tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'r' || typeof tag[1] !== 'string') continue;
+    const marker = tag[2] || '';
+    if (marker === 'read' || (marker && marker !== 'write')) continue;
+    try {
+      const url = new URL(tag[1]);
+      if ((url.protocol !== 'wss:' && url.protocol !== 'ws:') || url.username || url.password || url.hash) continue;
+      const canonical = url.toString();
+      if (!relays.includes(canonical)) relays.push(canonical);
+    } catch { /* Invalid relay URLs are ignored. */ }
+  }
+  return relays;
+}
+
 export async function probeNostrRelay(relayValue, { WebSocketImpl = globalThis.WebSocket, timeoutMs = 7000 } = {}) {
   const url = new URL(relayValue.trim());
   if (url.protocol !== 'wss:' && url.protocol !== 'ws:') throw new Error('Relay URLs must use wss:// or ws://.');
