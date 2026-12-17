@@ -48,6 +48,29 @@
       <article class="metric metric-status"><span class="metric-label">PRESERVATION STATUS</span><strong><i></i><span id="metricStatus">LOCAL</span></strong><small id="metricStatusCaption">No remote publication yet</small></article>
     </section>
 
+    <section class="discovery">
+      <div class="section-heading">
+        <div><p class="eyebrow">00 / FEDERATED DISCOVERY</p><h2>Search the open knowledge graph</h2></div>
+        <span class="sort-note">METADATA ONLY · SOURCE ATTRIBUTED</span>
+      </div>
+      <form class="discovery-bar" id="discoveryForm">
+        <label class="discovery-provider"><span>PUBLIC INDEX</span>
+          <select id="discoveryProvider" aria-label="Metadata provider">
+            <option value="openalex">OpenAlex · CC0 metadata</option>
+            <option value="crossref">Crossref · scholarly metadata</option>
+          </select>
+        </label>
+        <label class="discovery-query"><span class="visually-hidden">Search query</span>
+          <input id="discoveryQuery" type="search" minlength="2" maxlength="250" placeholder="Search books, papers, authors, subjects…" required />
+        </label>
+        <button class="button button-primary" id="discoverySearch" type="submit">Search indexes <span aria-hidden="true">⌕</span></button>
+      </form>
+      <div class="discovery-info"><span id="discoveryStatus">Search public bibliographic metadata without copying full-text files.</span><span id="discoveryCount"></span></div>
+      <div class="discovery-results" id="discoveryResults"></div>
+      <div class="discovery-more-wrap"><button class="button button-outline button-small" id="discoveryMore" type="button" hidden>Load more results ↓</button></div>
+      <p class="discovery-legal">Metadata reuse and work redistribution are separate questions. Imported results are always metadata-only; an open-access link is not proof of permission to mirror the file.</p>
+    </section>
+
     <section class="workspace">
       <div class="section-heading">
         <div><p class="eyebrow">01 / THE COLLECTION</p><h2>Preservation catalogue</h2></div>
