@@ -9,18 +9,18 @@ test('optional discovery and network features stay out of the initial static mod
   for (const moduleName of ['blossom', 'discovery', 'nostr-import']) {
     assert.doesNotMatch(
       appSource,
-      new RegExp(`^\\\\s*import\\\\s+(?:[^;]*?\\\\s+from\\\\s+)?['"]\\\\./${moduleName}\\\\.js['"]`, 'm'),
-      `${moduleName}.js should load only when its feature is used`
+      new RegExp("^\\\\s*import\\\\s+.*['\\\"]\\\\./" + moduleName + "\\\\.js['\\\"]", 'm'),
+      moduleName + '.js should load only when its feature is used'
     );
     assert.match(
       appSource,
-      new RegExp(`import\\\\(['"]\\\\./${moduleName}\\\\.js['"]\\\\)`),
-      `${moduleName}.js should be available through a lazy import`
+      new RegExp("import\\\\(['\\\"]\\\\./" + moduleName + "\\\\.js['\\\"]\\\\)"),
+      moduleName + '.js should be available through a lazy import'
     );
     assert.doesNotMatch(
       serviceWorkerSource,
-      new RegExp(`['"]/${moduleName}\\\\.js['"]`),
-      `${moduleName}.js should not be downloaded during offline shell installation`
+      new RegExp("['\\\"]/" + moduleName + "\\\\.js['\\\"]"),
+      moduleName + '.js should not be downloaded during offline shell installation'
     );
   }
 });
