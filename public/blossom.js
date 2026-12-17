@@ -281,8 +281,10 @@ export async function discoverNip66Relays(relayValue, {
     limit,
   }, { WebSocketImpl, timeoutMs });
   const byUrl = new Map();
+  let invalidEventCount = 0;
   for (const event of result.events) {
-    if (event.kind !== 30166 || !(await eventIdMatches(event))) continue;
+    if (event.kind !== 30166) continue;
+    if (!(await eventIdMatches(event))) { invalidEventCount++; continue; }
     const dTag = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'd' && typeof tag[1] === 'string');
     if (!dTag) continue;
     let relay;
@@ -344,9 +346,13 @@ export async function discoverNip66Relays(relayValue, {
     }
     byUrl.set(relay, existing);
   }
-  return [...byUrl.values()]
+  const relays = [...byUrl.values()]
     .sort((a, b) => b.monitorCount - a.monitorCount || b.lastReportedAt - a.lastReportedAt)
     .map((item) => ({ ...item, sourceRelay: result.relay, directoryPartial: result.partial === true }));
+  relays.invalidEventCount = invalidEventCount;
+  relays.partial = result.partial === true;
+  relays.timedOut = result.timedOut === true;
+  return relays;
 }
 
 export async function fetchNip11Info(relayValue, {
