@@ -209,9 +209,9 @@
         <div class="setup-head"><div><p class="eyebrow">04 / PRE-FLIGHT</p><h3 id="nsiteSetupTitle">Nsite readiness</h3></div><span class="setup-state" id="nsiteSetupState">NOT CHECKED</span></div>
         <p class="setup-description">Run read-only checks before publication. This does not sign, upload, publish or change your Nostr relay/server lists.</p>
         <div class="setup-results" id="nsiteSetupResults">
-          <div class="setup-row"><span class="setup-mark">01</span><div><strong>NIP-07 signer</strong><small>Checks that an extension is unlocked and can return your public key.</small></div><span class="setup-status">Pending</span></div>
+          <div class="setup-row"><span class="setup-mark">01</span><div><strong>Nostr signer · NIP-07 / NIP-55</strong><small>Checks that a connected signer can return your public key. Event approvals happen only when needed.</small></div><span class="setup-status">Pending</span></div>
           <div class="setup-row"><span class="setup-mark">02</span><div><strong>Blossom storage</strong><small>Checks read access and whether BUD-13 path uploads are advertised.</small></div><span class="setup-status">Pending</span></div>
-          <div class="setup-row"><span class="setup-mark">03</span><div><strong>Nostr relays</strong><small>Checks WebSocket handshakes only; no test event is published.</small></div><span class="setup-status">Pending</span></div>
+          <div class="setup-row"><span class="setup-mark">03</span><div><strong>Read and write relays</strong><small>Checks separate WebSocket connections only. A successful handshake does not prove event write permission; no test event is published.</small></div><span class="setup-status">Pending</span></div>
         </div>
         <button class="button button-outline button-small" id="checkNsiteSetup" type="button">Run read-only setup check ↗</button>
       </section>
