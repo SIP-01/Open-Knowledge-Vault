@@ -75,7 +75,7 @@ Open **Configure network**. The relay controls are split into:
 - **Read / discovery relays:** bootstrap sources used to query your account's NIP-65 relay list and BUD-03 Blossom server list, and to read NIP-66 relay monitor reports.
 - **Write / publish relays:** destinations that receive Nsite manifest and snapshot events.
 
-The first visit suggests a small read-only bootstrap set: relay.primal.net, relay.snort.social and purplepag.es. These are editable starting points, not trusted defaults. Test each relay from your own browser. The Vault probes the WebSocket handshake and, where browser CORS permits, reads its NIP-11 information document.
+The first visit suggests a small read-only bootstrap set: relay.primal.net, relay.damus.io, nos.lol and relay.ditto.pub. These are editable starting points, not trusted defaults. Test each relay from your own browser. The Vault probes the WebSocket handshake and, where browser CORS permits, reads its NIP-11 information document.
 
 **Discover my NIP-65 list** reads the latest valid kind-10002 event from all configured read relays and separates read, write and unmarked (both-role) entries. **Explore public relays · NIP-66** queries kind-30166 monitor reports from those read relays, combines candidate metadata, checks live WebSocket reachability, and tries to fetch NIP-11 details. Only live candidates can be added from the directory view. **Discover my BUD-03 servers** reads your kind-10063 Blossom list from the same read sources.
 
