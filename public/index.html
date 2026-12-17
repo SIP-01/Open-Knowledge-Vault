@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101210" />
+  <meta name="description" content="An independent, rights-aware catalogue and preservation workspace for public-domain and openly licensed knowledge." />
+  <title>Open Knowledge Vault — Preserve knowledge, verify every copy</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Open Knowledge Vault home">
+      <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
+      <span class="brand-copy"><strong>OPEN KNOWLEDGE</strong><small>VAULT / INDEPENDENT PRESERVATION</small></span>
+    </a>
+    <div class="top-actions">
+      <span class="network-indicator"><i></i> LOCAL WORKSPACE</span>
+      <button class="button button-quiet" id="settingsOpen" type="button">Configure network <span aria-hidden="true">↗</span></button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-line"></span> KNOWLEDGE SHOULD OUTLIVE PLATFORMS</p>
+        <h1>Preserve what<br/><em>belongs to everyone.</em></h1>
+        <p class="hero-intro">A distributed preservation workspace for public-domain, openly licensed and explicitly authorized material. Catalogue locally, verify every file, replicate to independent storage, and publish a signed Nsite.</p>
+        <div class="hero-actions">
+          <button class="button button-primary" id="addOpen" type="button"><span aria-hidden="true">＋</span> Add a record</button>
+          <button class="button button-outline" id="publishOpen" type="button"><span aria-hidden="true">◈</span> Publish Nsite</button>
+        </div>
+      </div>
+      <div class="hero-stamp" aria-label="Preservation principles">
+        <div class="stamp-orbit orbit-one"></div><div class="stamp-orbit orbit-two"></div>
+        <div class="stamp-core"><span>OPEN</span><strong>∞</strong><small>BY DESIGN</small></div>
+        <div class="stamp-caption">NO SINGLE<br/>POINT OF FAILURE</div>
+      </div>
+    </section>
+
+    <section class="metrics" aria-label="Catalogue status">
+      <article class="metric"><span class="metric-label">CATALOGUED RECORDS</span><strong id="metricRecords">0</strong><small>Metadata entries</small></article>
+      <article class="metric"><span class="metric-label">RIGHTS-CLEARED FILES</span><strong id="metricFiles">0</strong><small>Explicitly attested</small></article>
+      <article class="metric"><span class="metric-label">VERIFIED REPLICAS</span><strong id="metricReplicas">0</strong><small>Independent storage copies</small></article>
+      <article class="metric metric-status"><span class="metric-label">PRESERVATION STATUS</span><strong><i></i><span id="metricStatus">LOCAL</span></strong><small id="metricStatusCaption">No remote publication yet</small></article>
+    </section>
+
+    <section class="workspace">
+      <div class="section-heading">
+        <div><p class="eyebrow">01 / THE COLLECTION</p><h2>Preservation catalogue</h2></div>
+        <div class="collection-actions">
+          <label class="search-box"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Search title, author, identifier…" aria-label="Search catalogue" /></label>
+          <button class="button button-small button-outline" id="importOpen" type="button">Import JSON</button>
+          <button class="button button-small button-outline" id="exportButton" type="button">Export JSON ↓</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden />
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-pills" role="group" aria-label="Filter by rights status">
+          <button class="filter-pill active" data-filter="all" type="button">All records <span id="countAll">0</span></button>
+          <button class="filter-pill" data-filter="cleared" type="button">Rights cleared <span id="countCleared">0</span></button>
+          <button class="filter-pill" data-filter="metadata" type="button">Metadata only <span id="countMetadata">0</span></button>
+          <button class="filter-pill" data-filter="replicated" type="button">Replicated <span id="countReplicated">0</span></button>
+        </div>
+        <span class="sort-note">SHA-256 · CONTENT-ADDRESSED · AUDITABLE</span>
+      </div>
+      <div id="recordsList" class="records-list">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-symbol">＋</div>
+          <h3>No records yet</h3>
+          <p>Start with public-domain or openly licensed material. Metadata can be catalogued separately; binary files require an explicit redistribution rights attestation.</p>
+          <button class="button button-primary" id="emptyAdd" type="button">Create your first record</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="principles-grid">
+      <article class="principle"><span class="principle-number">A / 01</span><h3>Rights before replication</h3><p>Unknown or unclear rights stay metadata-only. Files are only uploaded when you attest that you have permission to preserve and redistribute them.</p></article>
+      <article class="principle"><span class="principle-number">A / 02</span><h3>Verify every object</h3><p>Files receive SHA-256 identities. Every successful storage upload is read back and hashed before it is counted as a verified replica.</p></article>
+      <article class="principle"><span class="principle-number">A / 03</span><h3>Keep the keys yours</h3><p>Signing happens through a NIP-07 browser extension. This app never asks for, stores or transmits your Nostr private key.</p></article>
+    </section>
+
+    <footer class="footer"><span>OPEN KNOWLEDGE VAULT <b>·</b> COMMUNITY PRESERVATION SOFTWARE</span><span><a href="https://github.com/SIP-01/Open-Knowledge-Vault" target="_blank" rel="noopener noreferrer">OPEN SOURCE · GITHUB ↗</a></span></footer>
+  </main>
+
+  <dialog class="dialog" id="recordDialog">
+    <form id="recordForm" class="dialog-card" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow">02 / ADD TO COLLECTION</p><h2 id="recordDialogTitle">New catalogue record</h2></div><button class="icon-button" type="button" data-close="recordDialog" aria-label="Close">×</button></div>
+      <div class="form-grid">
+        <label class="field field-wide">Title <span>*</span><input name="title" required maxlength="500" placeholder="Title of the work" /></label>
+        <label class="field">Author(s)<input name="authors" placeholder="Separate names with semicolons" /></label>
+        <label class="field">Publication year<input name="year" maxlength="20" placeholder="e.g. 1984" /></label>
+        <label class="field">Identifier<input name="identifier" maxlength="200" placeholder="ISBN, DOI, Handle…" /></label>
+        <label class="field">Source URL<input name="sourceUrl" type="url" placeholder="https://…" /></label>
+        <label class="field field-wide">Rights basis<select name="license" required><option value="unknown">Unknown / metadata only</option><option value="public-domain">Public domain</option><option value="cc0">CC0 1.0</option><option value="cc-by-4.0">CC BY 4.0</option><option value="cc-by-sa-4.0">CC BY-SA 4.0</option><option value="cc-by-nc-4.0">CC BY-NC 4.0</option><option value="cc-by-nd-4.0">CC BY-ND 4.0</option><option value="permission">Explicit permission</option><option value="own-work">My own work</option></select></label>
+        <label class="field field-wide">Rights evidence URL<input name="rightsEvidence" type="url" placeholder="Link to license, rights statement or permission" /></label>
+        <label class="field field-wide">Notes<textarea name="notes" rows="3" maxlength="4000" placeholder="Provenance, edition, language, source notes…"></textarea></label>
+        <label class="field field-wide file-field">Attach a file <small>Optional. Binary upload is blocked until rights are explicitly attested.</small><input name="file" type="file" /></label>
+        <label class="attestation field-wide"><input name="distributionAllowed" type="checkbox" /><span><strong>I have the right to preserve and redistribute this exact file.</strong><small>This is your attestation, not an independent legal verification. Leave unchecked for metadata-only records.</small></span></label>
+      </div>
+      <div class="dialog-foot"><p>Required fields are marked <span>*</span>.</p><button class="button button-primary" type="submit">Save record <span aria-hidden="true">→</span></button></div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="settingsDialog">
+    <form id="settingsForm" class="dialog-card" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow">03 / NETWORK CONFIGURATION</p><h2>Storage & relays</h2></div><button class="icon-button" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
+      <p class="dialog-intro">Use servers you operate or trust. The app checks BUD-13 support first and automatically falls back to BUD-02. Uploads use short-lived BUD-11 authorization and read-back SHA-256 verification. Browser CORS must permit this site's origin.</p>
+      <label class="field field-wide">Blossom servers <small>One HTTPS origin per line. Use at least two independent operators for redundancy.</small><textarea name="servers" rows="4" placeholder="https://blossom-one.example&#10;https://blossom-two.example"></textarea></label>
+      <label class="field field-wide">Nostr relays <small>One WebSocket relay URL per line.</small><textarea name="relays" rows="4" placeholder="wss://relay-one.example&#10;wss://relay-two.example"></textarea></label>
+      <div class="form-grid compact-grid">
+        <label class="field">Nsite identifier <small>1–13 lowercase characters</small><input name="siteId" maxlength="13" value="vault" required /></label>
+        <label class="field">Nsite title<input name="siteTitle" maxlength="100" value="Open Knowledge Vault" required /></label>
+      </div>
+      <div class="dialog-foot"><p>Settings stay in this browser.</p><button class="button button-primary" type="submit">Save configuration <span aria-hidden="true">→</span></button></div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="publishDialog">
+    <div class="dialog-card">
+      <div class="dialog-head"><div><p class="eyebrow">04 / DISTRIBUTED PUBLICATION</p><h2>Publish an Nsite</h2></div><button class="icon-button" type="button" data-close="publishDialog" aria-label="Close">×</button></div>
+      <div class="publish-steps">
+        <div><span>01</span><p><strong>Prepare a static snapshot</strong><small>Site files and the current catalogue are hashed locally in your browser.</small></p></div>
+        <div><span>02</span><p><strong>Replicate to Blossom</strong><small>Uploads are signed with short-lived BUD-11 authorization and read-back verified.</small></p></div>
+        <div><span>03</span><p><strong>Publish a NIP-5A manifest</strong><small>A Nostr signer publishes a kind-35128 named-site event to your configured relays.</small></p></div>
+      </div>
+      <div class="security-note"><strong>Private key safety</strong><p>Unlock a NIP-07 signer such as a browser Nostr extension. Never paste an nsec or private key into this app.</p></div>
+      <div class="publish-result" id="publishResult" hidden></div>
+      <div class="dialog-foot"><p id="publishPrereq">Configure Blossom servers and relays first.</p><button class="button button-primary" id="publishButton" type="button">Publish snapshot <span aria-hidden="true">→</span></button></div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
