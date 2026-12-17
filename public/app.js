@@ -983,6 +983,8 @@ function wireEvents() {
   $('#discoverNostrRelays').addEventListener('click', discoverNostrRelays);
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
   $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
+  $('#workflowSettingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
+  $('#workflowPublishOpen').addEventListener('click', () => openDialog('publishDialog'));
   $('#recordForm').addEventListener('submit', handleRecordSubmit);
   $('#settingsForm').addEventListener('submit', handleSettingsSubmit);
   $('#publishButton').addEventListener('click', runNsitePublication);
