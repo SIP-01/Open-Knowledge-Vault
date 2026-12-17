@@ -9,6 +9,8 @@ import {
   buildNsiteSnapshot,
   buildNamedSiteUrl,
   encodeNpub,
+  verifySchnorrSignature,
+  verifyNostrEvent,
   normalizeCatalog,
 } from '../public/core.js';
 
@@ -174,6 +176,31 @@ test('Nsite asset paths must resolve to file names with extensions', async () =>
   await assert.doesNotReject(() => buildNsiteManifest({ assets: [{ path: '/docs/index.html', sha256: 'a'.repeat(64) }] }));
 });
 
+
+test('BIP-340 Schnorr verification passes the official valid vector and rejects a tampered signature', async () => {
+  const publicKey = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
+  const message = '00'.repeat(32);
+  const signature = 'e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0';
+  assert.equal(await verifySchnorrSignature(message, signature, publicKey), true);
+  assert.equal(await verifySchnorrSignature(message, '00'.repeat(64), publicKey), false);
+  assert.equal(await verifySchnorrSignature(message, signature, 'ff'.repeat(32)), false);
+  assert.equal(await verifySchnorrSignature('not-an-id', signature, publicKey), false);
+});
+
+test('full Nostr event verification checks canonical event ID and Schnorr signature', async () => {
+  const event = {
+    pubkey: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
+    created_at: 1,
+    kind: 1,
+    tags: [],
+    content: 'test',
+    id: '00'.repeat(32),
+    sig: '00'.repeat(64),
+  };
+  assert.equal(await verifyNostrEvent(event), false);
+  assert.equal(await verifyNostrEvent({ ...event, pubkey: 'bad' }), false);
+  assert.equal(await verifyNostrEvent(null), false);
+});
 
 test('npub encoding matches the Nostr bech32 public-key encoding', () => {
   const pubkey = '266815e0c9210dfa324c6cba3573b14bee49da4209a9456f9484e5106cd408a5';
