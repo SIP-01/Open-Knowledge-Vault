@@ -39,6 +39,7 @@ test('normalizes a verified NostrXiv NIP-23 event as metadata-only provenance', 
   assert.equal(record.title, 'A Decentralized Knowledge Network');
   assert.deepEqual(record.authors, ['Ada Example', 'Grace Example']);
   assert.equal(record.year, '2026');
+  assert.equal(record.venue, 'Open Research Journal');
   assert.equal(record.identifier, '10.5555/example.42');
   assert.equal(record.sourceUrl, 'https://doi.org/10.5555/example.42');
   assert.equal(record.sourceProvider, 'nostrxiv');
@@ -127,6 +128,7 @@ test('catalogue normalization preserves Nostr event provenance without granting 
   assert.equal(imported.sourceEventId, EVENT_ID);
   assert.equal(imported.sourcePubkey, PUBKEY);
   assert.equal(imported.sourceCoordinate, '30023:' + PUBKEY + ':paper-identifier');
+  assert.equal(imported.venue, 'Open Research Journal');
   assert.equal(imported.license, 'unknown');
   assert.equal(imported.distributionAllowed, false);
   assert.equal(imported.fileHash, '');
@@ -153,6 +155,16 @@ test('relay search merges verified results, deduplicates versions and filters lo
   assert.equal(result.records[0].sourceEventId, 'e'.repeat(64));
   assert.equal(result.provider, 'nostr');
   assert.equal(result.relaysQueried, 2);
+});
+
+test('relay search matches the structured publication venue without searching boilerplate notes', async () => {
+  const result = await searchNostrPublications('Open Research Journal', ['wss://relay.one'], {
+    verifyEvent: async () => true,
+    queryRelayEvents: async (relay) => ({ relay, events: [publication()], partial: false }),
+  });
+
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].venue, 'Open Research Journal');
 });
 
 test('relay search reports failure only when every configured relay fails', async () => {
