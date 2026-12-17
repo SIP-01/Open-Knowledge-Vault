@@ -396,7 +396,7 @@ function renderRelayDirectoryResults(items) {
     const title = document.createElement('strong');
     title.textContent = (item.name ? item.name + ' · ' : '') + item.url;
     const meta = document.createElement('small');
-    const monitor = item.monitorCount ? item.monitorCount + ' verified monitor(s)' : 'No verified monitor reports';
+    const monitor = item.monitorCount ? item.monitorCount + ' signed monitor report(s)' : 'No signed monitor reports';
     const reportTime = item.lastReportedAt ? new Date(item.lastReportedAt * 1000).toLocaleString() : 'No directory timestamp';
     const sourceCount = item.sourceCount ? item.sourceCount + ' directory source(s)' : '';
     const network = item.networkTypes?.length ? 'Network: ' + item.networkTypes.join(', ') : '';
@@ -598,14 +598,16 @@ function loadSettings() {
     return {
       servers: Array.isArray(stored.servers) ? stored.servers : [],
       // Older versions had a single relay list. Keep it in both roles during migration.
-      readRelays: Array.isArray(stored.readRelays) ? stored.readRelays : legacyRelays,
+      readRelays: Array.isArray(stored.readRelays)
+        ? stored.readRelays
+        : (legacyRelays.length ? legacyRelays : STARTER_READ_RELAYS),
       relays: legacyRelays,
       siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
       siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
       gatewayHost: typeof stored.gatewayHost === 'string' ? stored.gatewayHost : 'nsite.lol',
     };
   } catch {
-    return { servers: [], readRelays: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault', gatewayHost: 'nsite.lol' };
+    return { servers: [], readRelays: [...STARTER_READ_RELAYS], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault', gatewayHost: 'nsite.lol' };
   }
 }
 
@@ -1128,7 +1130,7 @@ async function handleRecordAction(event) {
 function populateSettingsForm() {
   const form = $('#settingsForm');
   form.elements.servers.value = settings.servers.join('\n');
-  form.elements.readRelays.value = (settings.readRelays.length ? settings.readRelays : STARTER_READ_RELAYS).join('\n');
+  form.elements.readRelays.value = settings.readRelays.join('\n');
   form.elements.relays.value = settings.relays.join('\n');
   form.elements.siteId.value = settings.siteId;
   form.elements.siteTitle.value = settings.siteTitle;
