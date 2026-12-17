@@ -141,6 +141,23 @@ test('relay search reports failure only when every configured relay fails', asyn
   );
 });
 
+test('relay search distinguishes incomplete relay responses from connection failures', async () => {
+  const result = await searchNostrPublications('decentralized knowledge', ['wss://relay.one', 'wss://relay.two'], {
+    verifyEvent: async () => true,
+    queryRelayEvents: async (relay) => ({
+      relay,
+      events: relay.includes('one') ? [publication()] : [],
+      partial: relay.includes('two'),
+      timedOut: false,
+    }),
+  });
+
+  assert.equal(result.partial, true);
+  assert.equal(result.relaysQueried, 2);
+  assert.equal(result.relaysFailed, 0);
+  assert.equal(result.relaysIncomplete, 1);
+});
+
 test('relay search rejects invalid and excessive relay inputs before connecting', async () => {
   await assert.rejects(
     () => searchNostrPublications('archive', ['https://not-a-relay.example'], {
