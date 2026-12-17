@@ -63,7 +63,9 @@ export async function buildNsiteManifest({ assets, d = 'vault', title = 'Open Kn
     try { decodedPath = decodeURIComponent(path); } catch { /* malformed escapes are rejected below */ }
     const unsafePath = typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') ||
       path.includes('\\') || path.includes('?') || path.includes('#') || path.includes('\0') ||
-      !decodedPath || decodedPath.split('/').some((part) => part === '.' || part === '..') ||
+      !decodedPath || /[\u0000-\u001f\u007f]/.test(decodedPath) ||
+      decodedPath.split('/').some((part) => part === '.' || part === '..') ||
+      !/\.[^./]+$/.test(decodedPath.split('/').pop() || '') ||
       /%(?:2f|5c)/i.test(path);
     if (unsafePath) throw new Error('Every Nsite asset must use a safe absolute path.');
     if (!/^[a-f0-9]{64}$/.test(asset.sha256 || '')) throw new Error(`Invalid SHA-256 hash for ${path}.`);
@@ -106,6 +108,35 @@ export async function buildNsiteManifest({ assets, d = 'vault', title = 'Open Kn
     tags,
     aggregateHash,
   };
+}
+
+export function buildNsiteSnapshot({ manifest, pubkey, createdAt = Math.floor(Date.now() / 1000) }) {
+  if (!manifest || ![15128, 35128].includes(manifest.kind) || !Array.isArray(manifest.tags)) {
+    throw new Error('A valid NIP-5A root or named-site manifest is required.');
+  }
+  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error("Snapshot requires the signing author’s 64-character hexadecimal public key.");
+  const pathTags = manifest.tags.filter((tag) => tag[0] === 'path');
+  const aggregateTags = manifest.tags.filter((tag) => tag[0] === 'x' && tag[2] === 'aggregate');
+  if (!pathTags.length || aggregateTags.length !== 1 || !/^[a-f0-9]{64}$/.test(aggregateTags[0][1] || '')) {
+    throw new Error('The source manifest must contain path tags and exactly one aggregate hash.');
+  }
+  const dTag = manifest.kind === 35128 ? manifest.tags.find((tag) => tag[0] === 'd') : null;
+  if (manifest.kind === 35128 && (!dTag || !validateNamedSiteId(dTag[1]))) {
+    throw new Error('The named-site manifest must contain a valid d identifier.');
+  }
+  const identifier = manifest.kind === 35128 ? dTag[1] : '';
+  const address = `${manifest.kind}:${pubkey}:${identifier}`;
+  const tags = [
+    ['a', address],
+    ...pathTags.map((tag) => [...tag]),
+    [...aggregateTags[0]],
+  ];
+  const lineageTag = manifest.tags.find((tag) => tag[0] === 'A');
+  if (lineageTag) tags.push([...lineageTag]);
+  for (const name of ['server', 'title', 'description', 'source']) {
+    for (const tag of manifest.tags.filter((item) => item[0] === name)) tags.push([...tag]);
+  }
+  return { kind: 5128, created_at: createdAt, content: '', tags };
 }
 
 function normalizeProvenanceUrl(value, fieldName, title) {
