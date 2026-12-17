@@ -1,4 +1,4 @@
-import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub, verifyNostrEvent } from './core.js';
+import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub, verifyNostrEvent, STARTER_BLOSSOM_SERVERS, STARTER_READ_RELAYS, STARTER_WRITE_RELAYS, resolveNetworkSettings } from './core.js';
 let blossomModulePromise;
 let discoveryModulePromise;
 let nostrImportModulePromise;
@@ -39,7 +39,6 @@ const SETTINGS_KEY = 'open-knowledge-vault.settings.v1';
 const ACCOUNT_KEY = 'open-knowledge-vault.account.v1';
 const NIP55_PENDING_KEY = 'open-knowledge-vault.nip55.pending.v1';
 const NIP55_COMPLETE_KEY = 'open-knowledge-vault.nip55.complete.v1';
-const STARTER_READ_RELAYS = ['wss://relay.primal.net/', 'wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.ditto.pub/'];
 const DB_NAME = 'open-knowledge-vault-files';
 const DB_STORE = 'objects';
 let records = [];
@@ -506,6 +505,137 @@ function addStarterReadRelays() {
   showToast('Starter read relays loaded. Test them before relying on them.');
 }
 
+function addStarterWriteRelays() {
+  const form = $('#settingsForm');
+  form.elements.relays.value = STARTER_WRITE_RELAYS.join('\n');
+  setText('#writeRelayStatus', 'Starter public write relays loaded as editable suggestions. Publishing sends signed public Nostr events to these relays; remove any you do not want to use.');
+  showToast('Starter write relays loaded. Review the destinations before publishing.');
+}
+
+function normalizeBlossomServerInput(value) {
+  let url;
+  try { url = new URL(String(value || '').trim()); }
+  catch { throw new Error('Enter a valid Blossom HTTPS origin.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+      (url.pathname !== '/' && url.pathname !== '')) {
+    throw new Error('Blossom servers must be HTTPS origins without credentials, paths, queries or fragments.');
+  }
+  return url.origin;
+}
+
+function appendBlossomServers(values) {
+  const form = $('#settingsForm');
+  const current = splitLines(form.elements.servers.value);
+  const known = new Set(current.map((value) => value.toLowerCase()));
+  const added = [];
+  for (const value of values) {
+    const normalized = normalizeBlossomServerInput(value);
+    if (known.has(normalized.toLowerCase())) continue;
+    known.add(normalized.toLowerCase());
+    added.push(normalized);
+  }
+  if (added.length) form.elements.servers.value = [...current, ...added].join('\n');
+  return added.length;
+}
+
+function addStarterBlossomServers() {
+  try {
+    const added = appendBlossomServers(STARTER_BLOSSOM_SERVERS);
+    setText('#blossomHealthStatus', added
+      ? added + ' free/community starter server(s) added to the editable list. Run the read check before relying on them.'
+      : 'The free/community starter servers are already in your editable list.');
+    showToast(added ? 'Free Blossom starters added. Save configuration to keep them.' : 'Starter Blossom servers are already present.');
+  } catch (error) {
+    showToast(error.message || 'Could not add the starter Blossom servers.', 'error');
+  }
+}
+
+function clearBlossomServers() {
+  $('#settingsForm').elements.servers.value = '';
+  $('#blossomHealthResults').replaceChildren();
+  setText('#blossomHealthStatus', 'Blossom server list cleared in this unsaved form. Save configuration to persist the change.');
+}
+
+function handleBlossomProviderAction(event) {
+  const button = event.target.closest('button[data-blossom-url]');
+  if (!button) return;
+  try {
+    const added = appendBlossomServers([button.dataset.blossomUrl]);
+    setText('#blossomHealthStatus', added
+      ? button.dataset.blossomName + ' added to the editable list. Run the read check before relying on it.'
+      : button.dataset.blossomName + ' is already in the editable list.');
+    showToast(added ? 'Blossom server added. Save configuration to keep it.' : 'This Blossom server is already listed.');
+  } catch (error) {
+    showToast(error.message || 'Could not add that Blossom server.', 'error');
+  }
+}
+
+function renderBlossomHealthResults(results) {
+  const container = $('#blossomHealthResults');
+  container.replaceChildren();
+  results.forEach((result) => {
+    const row = document.createElement('div');
+    row.className = 'blossom-health-row' + (result.ok ? ' is-ok' : ' is-error');
+    const copy = document.createElement('div');
+    copy.className = 'blossom-health-copy';
+    const title = document.createElement('strong');
+    title.textContent = result.server;
+    const detail = document.createElement('small');
+    detail.textContent = result.detail;
+    copy.append(title, detail);
+    const status = document.createElement('span');
+    status.className = 'blossom-health-status';
+    status.textContent = result.ok ? 'READ OK' : 'UNREACHABLE';
+    row.append(copy, status);
+    container.append(row);
+  });
+}
+
+async function checkBlossomServers() {
+  const button = $('#checkBlossomServers');
+  const form = $('#settingsForm');
+  const servers = [...new Set(splitLines(form.elements.servers.value))];
+  const status = $('#blossomHealthStatus');
+  if (!servers.length) {
+    status.textContent = 'Add a Blossom server or restore the free starters before checking.';
+    showToast('There are no Blossom servers to check.', 'error');
+    return;
+  }
+  const candidates = servers.slice(0, 12);
+  button.disabled = true;
+  button.textContent = 'Checking read endpoints…';
+  status.textContent = 'Checking ' + candidates.length + ' configured Blossom server(s). This is a read-only probe; no upload or payment will be attempted.';
+  try {
+    const { probeBlossomServer } = await loadBlossom();
+    const results = await Promise.all(candidates.map(async (server) => {
+      try {
+        const value = await probeBlossomServer(server);
+        return {
+          ok: true,
+          server: value.server,
+          detail: value.bud13
+            ? 'Blob read path responds. BUD-13 path upload is advertised; authorization and a real write are not tested.'
+            : 'Blob read path responds. BUD-02 upload will be attempted only when you explicitly upload; write access is not tested.',
+        };
+      } catch (error) {
+        return { ok: false, server, detail: error.message || 'The browser could not verify this server.' };
+      }
+    }));
+    renderBlossomHealthResults(results);
+    const reachable = results.filter((result) => result.ok).length;
+    status.textContent = reachable + ' of ' + results.length + ' read endpoint(s) responded. ' +
+      (servers.length > candidates.length ? 'Only the first ' + candidates.length + ' entries were checked. ' : '') +
+      'A read check does not guarantee upload authorization, quota or retention.';
+    if (!reachable) showToast('No listed Blossom read endpoint passed. Review the errors or try another provider.', 'error');
+  } catch (error) {
+    status.textContent = error.message || 'Blossom server check failed.';
+    showToast(status.textContent, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Check listed servers';
+  }
+}
+
 async function testConfiguredRelays() {
   const form = $('#settingsForm');
   const button = $('#testConfiguredRelays');
@@ -631,22 +761,13 @@ async function loadCatalog() {
 }
 
 function loadSettings() {
+  const savedValue = localStorage.getItem(SETTINGS_KEY);
   try {
-    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    const legacyRelays = Array.isArray(stored.relays) ? stored.relays : [];
-    return {
-      servers: Array.isArray(stored.servers) ? stored.servers : [],
-      // Older versions had a single relay list. Keep it in both roles during migration.
-      readRelays: Array.isArray(stored.readRelays)
-        ? stored.readRelays
-        : (legacyRelays.length ? legacyRelays : STARTER_READ_RELAYS),
-      relays: legacyRelays,
-      siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
-      siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
-      gatewayHost: typeof stored.gatewayHost === 'string' ? stored.gatewayHost : 'nsite.lol',
-    };
+    const stored = JSON.parse(savedValue || '{}');
+    return resolveNetworkSettings(stored, { hasSavedSettings: savedValue !== null });
   } catch {
-    return { servers: [], readRelays: [...STARTER_READ_RELAYS], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault', gatewayHost: 'nsite.lol' };
+    // A corrupted saved record should never silently restore upload or public write destinations.
+    return resolveNetworkSettings({}, { hasSavedSettings: true });
   }
 }
 
@@ -1704,6 +1825,11 @@ function wireEvents() {
   $('#disconnectNostr').addEventListener('click', disconnectNostrAccount);
   $('#copyNpub').addEventListener('click', copyNpub);
   $('#addBootstrapRelays').addEventListener('click', addStarterReadRelays);
+  $('#addStarterWriteRelays').addEventListener('click', addStarterWriteRelays);
+  $('#addBlossomStarters').addEventListener('click', addStarterBlossomServers);
+  $('#clearBlossomServers').addEventListener('click', clearBlossomServers);
+  $('#checkBlossomServers').addEventListener('click', checkBlossomServers);
+  $('#blossomProviderList').addEventListener('click', handleBlossomProviderAction);
   $('#discoverPublicRelays').addEventListener('click', discoverPublicRelays);
   $('#testConfiguredRelays').addEventListener('click', testConfiguredRelays);
   $('#relayDirectoryResults').addEventListener('click', handleRelayDirectoryAction);

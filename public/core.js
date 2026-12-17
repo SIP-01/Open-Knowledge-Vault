@@ -1,5 +1,51 @@
 export const CATALOG_SCHEMA_VERSION = 1;
 
+export const STARTER_BLOSSOM_SERVERS = Object.freeze([
+  'https://blossom.nostr.build',
+  'https://blossom.oslim.dev',
+]);
+
+export const STARTER_READ_RELAYS = Object.freeze([
+  'wss://relay.primal.net/',
+  'wss://relay.damus.io/',
+  'wss://nos.lol/',
+  'wss://relay.ditto.pub/',
+]);
+
+export const STARTER_WRITE_RELAYS = Object.freeze([
+  'wss://relay.primal.net/',
+  'wss://nos.lol/',
+  'wss://relay.damus.io/',
+]);
+
+export function resolveNetworkSettings(storedValue, { hasSavedSettings = false } = {}) {
+  const stored = storedValue && typeof storedValue === 'object' && !Array.isArray(storedValue)
+    ? storedValue
+    : {};
+  const legacyRelays = Array.isArray(stored.relays) ? stored.relays : [];
+
+  return {
+    servers: Array.isArray(stored.servers)
+      ? [...stored.servers]
+      : hasSavedSettings
+        ? []
+        : [...STARTER_BLOSSOM_SERVERS],
+    readRelays: Array.isArray(stored.readRelays)
+      ? [...stored.readRelays]
+      : legacyRelays.length
+        ? [...legacyRelays]
+        : [...STARTER_READ_RELAYS],
+    relays: Array.isArray(stored.relays)
+      ? [...stored.relays]
+      : hasSavedSettings
+        ? []
+        : [...STARTER_WRITE_RELAYS],
+    siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
+    siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
+    gatewayHost: typeof stored.gatewayHost === 'string' ? stored.gatewayHost : 'nsite.lol',
+  };
+}
+
 export const LICENSES = Object.freeze({
   'public-domain': 'Public domain',
   'cc0': 'CC0 1.0',

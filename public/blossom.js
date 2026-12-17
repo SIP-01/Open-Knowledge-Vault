@@ -55,9 +55,9 @@ function includesMethod(value, method) {
   return String(value || '').split(',').some((item) => item.trim().toUpperCase() === method);
 }
 
-export async function supportsBud13(server, hash, fetchImpl = fetch) {
+export async function supportsBud13(server, hash, fetchImpl = fetch, { signal } = {}) {
   try {
-    const response = await fetchImpl(server.origin + '/' + hash, { method: 'OPTIONS' });
+    const response = await fetchImpl(server.origin + '/' + hash, { method: 'OPTIONS', signal });
     return response.ok &&
       includesMethod(response.headers.get('Allow'), 'PUT') &&
       includesMethod(response.headers.get('Access-Control-Allow-Methods'), 'PUT');
@@ -66,30 +66,41 @@ export async function supportsBud13(server, hash, fetchImpl = fetch) {
   }
 }
 
-export async function probeBlossomServer(serverValue, { fetchImpl = fetch } = {}) {
+export async function probeBlossomServer(serverValue, { fetchImpl = fetch, timeoutMs = 5000 } = {}) {
   const server = normalizeBlossomServer(serverValue);
   const probeHash = '0'.repeat(64);
-  let response;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutDuration = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 5000;
+  const timeout = controller ? setTimeout(() => controller.abort(), timeoutDuration) : null;
   try {
-    response = await fetchImpl(server.origin + '/' + probeHash, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: { Accept: 'application/octet-stream' },
-    });
-  } catch (error) {
-    throw new Error(`${server.origin} could not be reached from this browser (network or CORS): ${error.message || 'request blocked'}.`);
+    let response;
+    try {
+      response = await fetchImpl(server.origin + '/' + probeHash, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/octet-stream' },
+        signal: controller?.signal,
+      });
+    } catch (error) {
+      if (controller?.signal.aborted) {
+        throw new Error(`${server.origin} did not answer the read probe within ${timeoutDuration} ms.`);
+      }
+      throw new Error(`${server.origin} could not be reached from this browser (network or CORS): ${error.message || 'request blocked'}.`);
+    }
+    if (![200, 404, 405].includes(response.status)) {
+      throw new Error(`${server.origin} returned an unexpected status (${response.status}) for the read probe.`);
+    }
+    const bud13 = await supportsBud13(server, probeHash, fetchImpl, { signal: controller?.signal });
+    return {
+      server: server.origin,
+      reachable: true,
+      readEndpoint: 'responsive',
+      bud13,
+      uploadPlan: bud13 ? 'BUD-13 path upload advertised' : 'BUD-02 /upload fallback will be tested during the first upload',
+    };
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
-  if (![200, 404, 405].includes(response.status)) {
-    throw new Error(`${server.origin} returned an unexpected status (${response.status}) for the read probe.`);
-  }
-  const bud13 = await supportsBud13(server, probeHash, fetchImpl);
-  return {
-    server: server.origin,
-    reachable: true,
-    readEndpoint: 'responsive',
-    bud13,
-    uploadPlan: bud13 ? 'BUD-13 path upload advertised' : 'BUD-02 /upload fallback will be tested during the first upload',
-  };
 }
 
 function normalizeRelayUrl(value, { secureOnly = false } = {}) {
