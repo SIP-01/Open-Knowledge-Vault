@@ -331,7 +331,7 @@ test('BUD-03 discovery returns only canonical HTTPS server origins from the sign
 });
 
 test('BUD-03 discovery ignores events not authored by the requested pubkey', async () => {
-  const pubkey = 'a'.repeat(64);
+  const pubkey = testPubkey(1);
   const event = await makeBuds03Event(2, [['server', 'https://other.example']]);
 
   class OtherAuthorSocket {
@@ -360,7 +360,7 @@ test('BUD-03 discovery ignores events not authored by the requested pubkey', asy
 });
 
 test('BUD-03 discovery rejects an event whose id does not match its signed fields', async () => {
-  const pubkey = 'a'.repeat(64);
+  const pubkey = testPubkey(1);
   const event = await makeBuds03Event(1, [['server', 'https://blossom.example']]);
   event.id = 'f'.repeat(64);
 
@@ -397,7 +397,7 @@ async function makeNip65Event(keyIndex, tags, createdAt = TEST_NOW) {
 }
 
 test('NIP-65 relay discovery suggests write and unmarked relays but skips read-only or invalid URLs', async () => {
-  const pubkey = 'a'.repeat(64);
+  const pubkey = testPubkey(1);
   const event = await makeNip65Event(1, [
     ['r', 'wss://write-one.example', 'write'],
     ['r', 'wss://read-only.example', 'read'],
@@ -433,8 +433,8 @@ test('NIP-65 relay discovery suggests write and unmarked relays but skips read-o
 });
 
 test('NIP-65 relay discovery rejects event IDs that do not match event fields', async () => {
-  const pubkey = 'a'.repeat(64);
-  const event = await makeNip65Event(pubkey, [['r', 'wss://relay.example', 'write']]);
+  const pubkey = testPubkey(1);
+  const event = await makeNip65Event(1, [['r', 'wss://relay.example', 'write']]);
   event.id = 'f'.repeat(64);
 
   class InvalidNip65Socket {
@@ -460,13 +460,13 @@ test('NIP-65 relay discovery rejects event IDs that do not match event fields', 
 
   await assert.rejects(
     () => fetchUserWriteRelays('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidNip65Socket }),
-    /event id does not match/i,
+    /event ID or Schnorr signature is invalid/i,
   );
 });
 
 test('NIP-65 discovery separates read and write relay roles from both-marker and unmarked tags', async () => {
-  const pubkey = 'a'.repeat(64);
-  const event = await makeNip65Event(pubkey, [
+  const pubkey = testPubkey(1);
+  const event = await makeNip65Event(1, [
     ['r', 'wss://read.example', 'read'],
     ['r', 'wss://write.example', 'write'],
     ['r', 'wss://both.example'],
@@ -498,7 +498,7 @@ test('NIP-65 discovery separates read and write relay roles from both-marker and
 });
 
 test('NIP-65 discovery chooses the newest valid replaceable event from one relay', async () => {
-  const pubkey = 'a'.repeat(64);
+  const pubkey = testPubkey(1);
   const older = await makeNip65Event(1, [['r', 'wss://old.example', 'write']], TEST_NOW);
   const newer = await makeNip65Event(1, [['r', 'wss://new.example', 'write']], TEST_NOW + 10);
   class NewestSocket {
