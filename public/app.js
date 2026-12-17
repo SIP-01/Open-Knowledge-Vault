@@ -97,7 +97,7 @@ function nip55CallbackUrl(resultName, state) {
 function beginNip55PublicKeyRequest() {
   const state = crypto.randomUUID();
   try {
-    sessionStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
+    localStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
       action: 'get_public_key',
       state,
       createdAt: Date.now(),
@@ -125,7 +125,7 @@ async function verifyNip55SignedEvent(event, unsigned) {
 }
 
 function readNip55StoredValue(key) {
-  try { return JSON.parse(sessionStorage.getItem(key) || 'null'); }
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); }
   catch { return null; }
 }
 
@@ -140,13 +140,18 @@ function sameNip55SigningIntent(previous, next) {
 
 function loadNip55CompletedEvents() {
   const saved = readNip55StoredValue(NIP55_COMPLETE_KEY);
-  return saved && Array.isArray(saved.events) ? saved.events : [];
+  const events = saved && Array.isArray(saved.events) ? saved.events : [];
+  const fresh = events.filter((entry) => Date.now() - Number(entry.createdAt || 0) <= 10 * 60 * 1000);
+  if (fresh.length !== events.length) {
+    try { localStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events: fresh })); } catch { /* Optional callback cache. */ }
+  }
+  return fresh;
 }
 
 function saveNip55CompletedEvent(entry) {
   const events = loadNip55CompletedEvents().filter((item) => item.unsigned?.kind !== entry.unsigned?.kind);
   events.push(entry);
-  sessionStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events }));
+  localStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events }));
 }
 
 function createNip55Provider() {
@@ -166,7 +171,7 @@ function createNip55Provider() {
           const expiration = Number(cached.event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'expiration')?.[1] || 0);
           if (!Number.isSafeInteger(expiration) || expiration <= Math.floor(Date.now() / 1000) + 15) {
             const remaining = completed.filter((entry) => entry !== cached);
-            sessionStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events: remaining }));
+            localStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events: remaining }));
             throw new Error('The saved Amber upload authorization has expired. Press the action again to approve a fresh one.');
           }
         }
@@ -176,7 +181,7 @@ function createNip55Provider() {
       const existing = readNip55StoredValue(NIP55_PENDING_KEY);
       if (existing?.action === 'sign_event') {
         if (Date.now() - Number(existing.createdAt || 0) > 10 * 60 * 1000) {
-          sessionStorage.removeItem(NIP55_PENDING_KEY);
+          localStorage.removeItem(NIP55_PENDING_KEY);
         } else if (sameNip55SigningIntent(existing.unsigned, unsigned)) {
           throw new Error('Amber signing request is pending. Approve it in Amber, return to this page, then press the action again to continue.');
         } else {
@@ -186,7 +191,7 @@ function createNip55Provider() {
 
       const state = crypto.randomUUID();
       try {
-        sessionStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
+        localStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
           action: 'sign_event',
           state,
           unsigned,
@@ -224,13 +229,14 @@ async function processNip55Callback() {
   const state = url.searchParams.get('nostr55_state');
   if (!state) return;
   const pending = readNip55StoredValue(NIP55_PENDING_KEY);
-  if (!pending || pending.state !== state) {
+  if (!pending || pending.state !== state || Date.now() - Number(pending.createdAt || 0) > 10 * 60 * 1000) {
+    try { localStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional callback state. */ }
     history.replaceState(null, '', location.pathname + location.hash);
     showToast('Ignored an unmatched NIP-55 callback. No account or event was changed.', 'error');
     return;
   }
   if (url.searchParams.get('rejected') === 'true') {
-    sessionStorage.removeItem(NIP55_PENDING_KEY);
+    localStorage.removeItem(NIP55_PENDING_KEY);
     history.replaceState(null, '', location.pathname + location.hash);
     showToast('The Nostr signer request was rejected.', 'error');
     return;
@@ -238,6 +244,7 @@ async function processNip55Callback() {
   if (pending.action === 'get_public_key') {
     const pubkey = url.searchParams.get('nostr55_pubkey') || url.searchParams.get('result') || '';
     if (!/^[a-f0-9]{64}$/.test(pubkey)) {
+      localStorage.removeItem(NIP55_PENDING_KEY);
       history.replaceState(null, '', location.pathname + location.hash);
       showToast('Amber did not return a valid public key. Reconnect and approve the request.', 'error');
       return;
@@ -245,7 +252,7 @@ async function processNip55Callback() {
     nostrAccount = { pubkey, npub: encodeNpub(pubkey), signerMode: 'nip55', connectedAt: Date.now() };
     accountConnected = true;
     persistRememberedAccount();
-    sessionStorage.removeItem(NIP55_PENDING_KEY);
+    localStorage.removeItem(NIP55_PENDING_KEY);
     history.replaceState(null, '', location.pathname + location.hash);
     return;
   }
@@ -254,6 +261,7 @@ async function processNip55Callback() {
     let event;
     try { event = JSON.parse(raw); }
     catch {
+      localStorage.removeItem(NIP55_PENDING_KEY);
       history.replaceState(null, '', location.pathname + location.hash);
       showToast('Amber returned an unreadable event. Re-open the pending action and approve it again.', 'error');
       return;
@@ -261,10 +269,11 @@ async function processNip55Callback() {
     try {
       await verifyNip55SignedEvent(event, pending.unsigned);
       saveNip55CompletedEvent({ state, unsigned: pending.unsigned, event, createdAt: Date.now() });
-      sessionStorage.removeItem(NIP55_PENDING_KEY);
+      localStorage.removeItem(NIP55_PENDING_KEY);
       history.replaceState(null, '', location.pathname + location.hash);
       showToast('Amber approved the signing request. Return to the action and press it again to continue.');
     } catch (error) {
+      localStorage.removeItem(NIP55_PENDING_KEY);
       history.replaceState(null, '', location.pathname + location.hash);
       showToast(error.message || 'The Android signer response did not match the request.', 'error');
     }
@@ -327,8 +336,8 @@ function disconnectNostrAccount() {
   try { localStorage.removeItem(ACCOUNT_KEY); } catch { /* Local storage may be disabled. */ }
   try {
     const pending = readNip55StoredValue(NIP55_PENDING_KEY);
-    if (pending?.action === 'sign_event') sessionStorage.removeItem(NIP55_PENDING_KEY);
-    sessionStorage.removeItem(NIP55_COMPLETE_KEY);
+    if (pending?.action === 'sign_event') localStorage.removeItem(NIP55_PENDING_KEY);
+    localStorage.removeItem(NIP55_COMPLETE_KEY);
   } catch { /* Session storage may be disabled. */ }
   nostrAccount = null;
   accountConnected = false;
@@ -1045,7 +1054,7 @@ async function replicateRecord(record) {
   for (const server of verified) merged.set(server, { server, verifiedAt: Date.now() });
   record.replicas = [...merged.values()];
   saveCatalog();
-  try { sessionStorage.removeItem(NIP55_COMPLETE_KEY); sessionStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional session cache. */ }
+  try { localStorage.removeItem(NIP55_COMPLETE_KEY); localStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional session cache. */ }
   const failed = results.length - verified.length;
   return `Verified ${verified.length} replica(s)${failed ? `; ${failed} server(s) failed` : ''}.`;
 }
@@ -1491,7 +1500,7 @@ async function runNsitePublication() {
     setText('#metricStatus', 'PUBLISHED');
     setText('#metricStatusCaption', 'Nsite manifest acknowledged by relay(s)');
     prereq.textContent = 'The site snapshot is published. Later edits require another publication.';
-    try { sessionStorage.removeItem(NIP55_COMPLETE_KEY); sessionStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional session cache. */ }
+    try { localStorage.removeItem(NIP55_COMPLETE_KEY); localStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional session cache. */ }
   } catch (error) {
     resultElement.classList.add('error');
     resultElement.textContent = error.message || 'Nsite publication failed.';
