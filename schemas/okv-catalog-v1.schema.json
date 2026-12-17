@@ -301,6 +301,28 @@
         {
           "if": {
             "properties": {
+              "status": {
+                "enum": [
+                  "unknown",
+                  "restricted"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "distribution_allowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
               "basis": {
                 "const": "unknown"
               }
