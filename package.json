@@ -1,8 +1,9 @@
 {
   "name": "open-knowledge-vault",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test",
     "check": "node --check public/app.js && node --check public/core.js && node --check public/blossom.js"
