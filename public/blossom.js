@@ -18,7 +18,7 @@ async function assertSignedEventId(event, expectedKind) {
   if (expectedId !== event.id) throw new Error('The Nostr signer returned an event whose ID does not match its signed fields.');
 }
 
-export function buildNip55RequestUri({ type, payload = '', callbackUrl, returnType = 'event', compressionType = 'none' }) {
+export function buildNip55RequestUri({ type, payload = '', callbackUrl, currentUser = '', returnType = 'event', compressionType = 'none' }) {
   const allowedTypes = new Set(['get_public_key', 'sign_event']);
   if (!allowedTypes.has(type)) throw new Error('Unsupported NIP-55 request type.');
   if (typeof callbackUrl !== 'string' || !/^https:\/\//.test(callbackUrl)) {
@@ -28,9 +28,11 @@ export function buildNip55RequestUri({ type, payload = '', callbackUrl, returnTy
     throw new Error('NIP-55 sign_event requires a serialized event payload.');
   }
   if (type === 'get_public_key' && payload) throw new Error('NIP-55 get_public_key does not accept a payload.');
+  if (currentUser && !/^[a-f0-9]{64}$/.test(currentUser)) throw new Error('NIP-55 current_user must be a 64-character hexadecimal pubkey.');
   const params = new URLSearchParams({
     type,
     callbackUrl,
+    ...(currentUser ? { current_user: currentUser } : {}),
     ...(type === 'sign_event' ? { returnType, compressionType } : {}),
   });
   return 'nostrsigner:' + (payload ? encodeURIComponent(payload) : '') + '?' + params.toString();
