@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from '../public/core.js';
-import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay } from '../public/blossom.js';
+import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers } from '../public/blossom.js';
 
 async function signedEvent(unsigned) {
   const event = { ...unsigned, pubkey: 'a'.repeat(64), id: '', sig: 'b'.repeat(128) };
@@ -217,4 +217,109 @@ test('Nsite relay preflight reports a connection that closes before opening', as
     close() {}
   }
   await assert.rejects(() => probeNostrRelay('wss://relay.example', { WebSocketImpl: ClosedSocket }), /closed before the connection was established/i);
+});
+
+
+async function makeBuds03Event(pubkey, tags, createdAt = 2_000_000_000) {
+  const event = { kind: 10063, pubkey, created_at: createdAt, content: '', tags, id: '', sig: 'b'.repeat(128) };
+  event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([
+    0, event.pubkey, event.created_at, event.kind, event.tags, event.content,
+  ])));
+  return event;
+}
+
+test('BUD-03 discovery returns only canonical HTTPS server origins from the signer pubkey event', async () => {
+  const pubkey = 'a'.repeat(64);
+  const event = await makeBuds03Event(pubkey, [
+    ['server', 'https://blossom-one.example'],
+    ['server', 'https://blossom-one.example/'],
+    ['server', 'http://insecure.example'],
+    ['server', 'https://blossom-two.example/path'],
+    ['server', 'https://user:pass@blossom-three.example'],
+  ]);
+
+  class BUD03Socket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-servers', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-servers']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    send() {}
+    close() {}
+  }
+
+  const servers = await fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: BUD03Socket });
+  assert.deepEqual(servers, ['https://blossom-one.example']);
+});
+
+test('BUD-03 discovery ignores events not authored by the requested pubkey', async () => {
+  const pubkey = 'a'.repeat(64);
+  const event = await makeBuds03Event('c'.repeat(64), [['server', 'https://other.example']]);
+
+  class OtherAuthorSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-servers', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-servers']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    send() {}
+    close() {}
+  }
+
+  const servers = await fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: OtherAuthorSocket });
+  assert.deepEqual(servers, []);
+});
+
+test('BUD-03 discovery rejects an event whose id does not match its signed fields', async () => {
+  const pubkey = 'a'.repeat(64);
+  const event = await makeBuds03Event(pubkey, [['server', 'https://blossom.example']]);
+  event.id = 'f'.repeat(64);
+
+  class InvalidEventSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-servers', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-servers']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    send() {}
+    close() {}
+  }
+
+  await assert.rejects(
+    () => fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidEventSocket }),
+    /event id does not match/i,
+  );
 });
