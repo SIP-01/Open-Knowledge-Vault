@@ -27,3 +27,26 @@ The website assets and the catalogue snapshot are public. Do not include private
 ## Operational notes
 
 A published snapshot is immutable. Editing a record changes the local working catalogue; publish again to make the new public catalogue visible. Keep exported JSON backups and original file bytes outside browser storage. A relay acknowledgement proves that the relay accepted an event, not that every relay or gateway has indexed it or that a Blossom provider will retain every object permanently.
+
+
+## Readiness check
+
+Before the first publication, open **Configure network → Nsite readiness**. The pre-flight check is read-only:
+
+- NIP-07: verifies that an unlocked browser extension can return a 64-character public key. It does not ask the signer to sign.
+- Blossom: checks browser read access to a content-addressed endpoint and reports whether the server advertises BUD-13 path uploads. If it does not, BUD-02 fallback is attempted during the actual upload. The check never uploads a probe file.
+- Relays: verifies a WebSocket handshake and closes the socket without publishing an event.
+
+A successful pre-flight check is not a storage write test, a signature test, or a gateway resolution test. The actual publisher still validates signed events, uploads each asset, reads it back and verifies the digest, then requires relay acknowledgements for both the manifest and snapshot.
+
+## Canonical named-site address
+
+NIP-5A's canonical named-site address format is:
+
+`https://<pubkeyB36><dTag>.<gateway-host>/`
+
+The public key is the author's 32-byte public key encoded as a 50-character lowercase base36 label. The short `d` identifier is appended directly to that label. The application builds this URL from the public key returned by the signer, the configured Nsite identifier and the selected gateway hostname.
+
+The default gateway hostname is `nsite.lol`, but it is configurable. The hostname is only a gateway choice; the signed Nsite manifest and Blossom object hashes remain independent of it. A gateway may be unavailable, may delay indexing, or may apply its own access/logging policy. Keep the Nsite manifest and verified Blossom copies so another compatible gateway can serve the same site.
+
+Do not confuse the Vercel production URL with the Nsite gateway URL. They are separate hosting paths for the same static assets.
