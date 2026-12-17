@@ -396,19 +396,35 @@ function renderRelayDirectoryResults(items) {
     const title = document.createElement('strong');
     title.textContent = (item.name ? item.name + ' · ' : '') + item.url;
     const meta = document.createElement('small');
-    const monitor = item.monitorCount ? item.monitorCount + ' monitor report(s)' : 'Configured relay';
+    const monitor = item.monitorCount ? item.monitorCount + ' verified monitor(s)' : 'No verified monitor reports';
     const reportTime = item.lastReportedAt ? new Date(item.lastReportedAt * 1000).toLocaleString() : 'No directory timestamp';
     const sourceCount = item.sourceCount ? item.sourceCount + ' directory source(s)' : '';
-    const roles = item.roles?.length ? item.roles.join(' / ') : '';
+    const network = item.networkTypes?.length ? 'Network: ' + item.networkTypes.join(', ') : '';
+    const relayTypes = item.relayTypes?.length ? 'Type: ' + item.relayTypes.join(', ') : '';
     const nip11 = [item.software, item.version].filter(Boolean).join(' · ');
     const supported = item.supportedNips?.length ? 'NIPs ' + item.supportedNips.slice(0, 10).join(', ') : '';
-    const limits = item.limitations?.auth_required ? 'auth required' : item.limitations?.payment_required ? 'payment required' : '';
+    const requirements = item.requirements?.map((value) =>
+      value.startsWith('!') ? value.slice(1) + ' not required' : value + ' required') || [];
+    const readRtt = item.rttReadMs !== null && item.rttReadMs !== undefined ? 'read RTT ' + item.rttReadMs + ' ms' : '';
+    const writeRtt = item.rttWriteMs !== null && item.rttWriteMs !== undefined ? 'write RTT ' + item.rttWriteMs + ' ms' : '';
+    const limits = [
+      item.limitations?.auth_required ? 'auth required' : '',
+      item.limitations?.payment_required ? 'payment required' : '',
+      item.limitations?.restricted_writes ? 'restricted writes' : '',
+      item.limitations?.min_pow_difficulty ? 'proof-of-work required' : '',
+    ].filter(Boolean);
     const description = item.description ? String(item.description).slice(0, 140) : '';
-    meta.textContent = [roles, nip11, monitor, sourceCount, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'monitor RTT ' + item.rttOpenMs + ' ms' : '', supported, limits, item.nip11Source, description].filter(Boolean).join(' · ');
+    meta.textContent = [
+      network, relayTypes, nip11, monitor, sourceCount, reportTime,
+      item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'open RTT ' + item.rttOpenMs + ' ms' : '',
+      readRtt, writeRtt, supported, ...requirements, ...limits, item.nip11Source, description,
+    ].filter(Boolean).join(' · ');
     copy.append(title, meta);
     const status = document.createElement('span');
     status.className = 'relay-live-state ' + (item.live ? 'live' : 'unverified');
-    status.textContent = item.live ? 'LIVE · ' + item.latencyMs + ' ms' : item.probeError ? 'UNREACHABLE' : 'NOT TESTED';
+    status.textContent = item.live
+      ? item.writeDisabled ? 'LIVE · READ ONLY' : 'LIVE · ' + item.latencyMs + ' ms'
+      : item.probeError ? 'UNREACHABLE' : 'NOT TESTED';
     const actions = document.createElement('div');
     actions.className = 'relay-directory-actions';
     for (const [label, role] of [['＋ Read', 'read'], ['＋ Write', 'write'], ['＋ Both', 'both']]) {
@@ -418,7 +434,10 @@ function renderRelayDirectoryResults(items) {
       button.dataset.directoryAction = role;
       button.dataset.relay = item.url;
       button.textContent = label;
-      button.disabled = item.live !== true;
+      button.disabled = item.live !== true || (item.writeDisabled && (role === 'write' || role === 'both'));
+      if (item.writeDisabled && (role === 'write' || role === 'both')) {
+        button.title = item.writeBlockReason || 'This relay advertises a write restriction that this client cannot satisfy.';
+      }
       actions.append(button);
     }
     const header = document.createElement('div');
@@ -1226,7 +1245,7 @@ async function discoverBlossomServers() {
     addRelayValues(form.elements.servers, latest.servers);
     const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
     status.textContent = 'Latest valid BUD-03 list from ' + latest.sourceRelay + ' · updated ' + date + ' · ' + latest.servers.length +
-      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed. Event ID checked; Schnorr signature is not verified by this client. Review and save manually.';
+      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed. Event ID and BIP-340 Schnorr signature verified. The event is still a user-published server hint; probe each server and review manually.';
     showToast('Latest BUD-03 server suggestions added to the editable field. Nothing uploaded or auto-saved.');
   } catch (error) {
     status.textContent = error.message || 'BUD-03 server discovery failed.';
@@ -1267,7 +1286,7 @@ async function discoverNostrRelays() {
     const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
     status.textContent = 'Latest valid NIP-65 list from ' + latest.sourceRelay + ' · updated ' + date + '. ' +
       latest.readRelays.length + ' read, ' + latest.writeRelays.length + ' write, ' + latest.bothRelays.length + ' both-role relay(s). ' +
-      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s). Event ID checked; Schnorr signature not cryptographically verified here. Review and save manually.';
+      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s). Event ID and BIP-340 Schnorr signature verified. Review the separated relay roles and save manually.';
     setText('#relayDirectoryStatus', 'NIP-65 list found for npub ending ' + nostrAccount.npub.slice(-10) + '. Read and write roles have been separated.');
     showToast('NIP-65 read/write suggestions added to separate editable fields.');
   } catch (error) {
@@ -1343,7 +1362,7 @@ async function discoverPublicRelays() {
     renderRelayDirectoryResults(tested);
     const liveCount = tested.filter((item) => item.live).length;
     status.textContent = 'NIP-66 reported ' + candidates.length + ' candidate(s); ' + liveCount + ' of ' + tested.length +
-      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed. Monitor reports and event signatures are not independently verified; live reachability is checked from this browser. Add only relays you choose.';
+      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed. BIP-340 signatures and event IDs are verified; monitor reports and NIP-11 details remain self-reported. Write-restricted or auth/payment/PoW-gated relays are marked read-only because this client does not yet satisfy those policies.';
   } catch (error) {
     status.textContent = error.message || 'NIP-66 relay discovery failed.';
     showToast(status.textContent, 'error');
