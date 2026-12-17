@@ -8,6 +8,7 @@ import {
   validateNamedSiteId,
   buildNsiteSnapshot,
   buildNamedSiteUrl,
+  encodeNpub,
   normalizeCatalog,
 } from '../public/core.js';
 
@@ -173,6 +174,12 @@ test('Nsite asset paths must resolve to file names with extensions', async () =>
   await assert.doesNotReject(() => buildNsiteManifest({ assets: [{ path: '/docs/index.html', sha256: 'a'.repeat(64) }] }));
 });
 
+
+test('npub encoding matches the Nostr bech32 public-key encoding', () => {
+  const pubkey = '266815e0c9210dfa324c6cba3573b14bee49da4209a9456f9484e5106cd408a5';
+  assert.equal(encodeNpub(pubkey), 'npub1ye5ptcxfyyxl5vjvdjar2ua3f0hynkjzpx552mu5snj3qmx5pzjscpknpr');
+  assert.throws(() => encodeNpub('not-a-public-key'), /64 lowercase hexadecimal/i);
+});
 
 test('named-site gateway URL follows the NIP-5A 50-character base36 pubkey address', () => {
   const pubkey = '266815e0c9210dfa324c6cba3573b14bee49da4209a9456f9484e5106cd408a5';
