@@ -975,3 +975,7 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
   font-size: 11px;
   line-height: 1.6;
 }
+
+
+/* The dialog form owns scrolling; keep the outer native dialog from showing a second scrollbar. */
+.dialog { overflow: hidden; }
