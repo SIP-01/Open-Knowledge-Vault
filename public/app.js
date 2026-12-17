@@ -1,15 +1,20 @@
-import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays } from './blossom.js';
+import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub } from './core.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'open-knowledge-vault.catalog.v1';
 const SETTINGS_KEY = 'open-knowledge-vault.settings.v1';
+const ACCOUNT_KEY = 'open-knowledge-vault.account.v1';
+const STARTER_READ_RELAYS = ['wss://relay.primal.net/', 'wss://relay.snort.social/', 'wss://purplepag.es/'];
 const DB_NAME = 'open-knowledge-vault-files';
 const DB_STORE = 'objects';
 let records = [];
 let activeFilter = 'all';
-let settings = { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault' };
+let settings = { servers: [], readRelays: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault' };
+let nostrAccount = null;
+let accountConnected = false;
+let relayDirectoryResults = [];
 let editingRecordId = null;
 let toastTimer;
 let discoveryState = { provider: 'openalex', query: '', results: [], nextToken: null, total: null, loading: false };
@@ -27,7 +32,209 @@ function safeText(value) {
   return String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim();
 }
 
-function openDatabase() {
+
+function loadRememberedAccount() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null');
+    if (!saved || !/^[a-f0-9]{64}$/.test(saved.pubkey || '')) return null;
+    return { pubkey: saved.pubkey, npub: encodeNpub(saved.pubkey), connectedAt: Number(saved.connectedAt) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+function renderAccountState() {
+  const hasIdentity = Boolean(nostrAccount?.pubkey);
+  const led = $('#accountStatusLed');
+  if (led) led.classList.toggle('connected', accountConnected);
+  setText('#accountStatus', accountConnected ? 'Signer connected' : hasIdentity ? 'Identity remembered · signer not connected' : 'Not connected');
+  setText('#accountStatusDetail', accountConnected
+    ? 'The browser signer responded with this public key. Secret key material remains inside the signer.'
+    : hasIdentity
+      ? 'This browser remembers the public identity only. Reconnect your signer before signing or publishing.'
+      : 'Connect an existing signer or create a new identity inside a supported wallet.');
+  const identity = $('#accountIdentity');
+  if (identity) identity.hidden = !hasIdentity;
+  if (hasIdentity) {
+    setText('#accountPubkeyShort', nostrAccount.pubkey.slice(0, 16) + '…' + nostrAccount.pubkey.slice(-12));
+    const input = $('#accountNpub');
+    if (input) input.value = nostrAccount.npub;
+  }
+  const disconnect = $('#disconnectNostr');
+  if (disconnect) disconnect.hidden = !hasIdentity;
+  const openButton = $('#accountOpen');
+  if (openButton) openButton.textContent = accountConnected ? 'Nostr · connected' : hasIdentity ? 'Nostr · reconnect' : 'Connect Nostr';
+}
+
+async function requireCurrentIdentity() {
+  const signer = getNostrExtension();
+  if (typeof signer.getPublicKey !== 'function') throw new Error('The active signer does not expose getPublicKey().');
+  const pubkey = await signer.getPublicKey();
+  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid 64-character public key.');
+  nostrAccount = { pubkey, npub: encodeNpub(pubkey), connectedAt: Date.now() };
+  accountConnected = true;
+  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ pubkey, connectedAt: nostrAccount.connectedAt })); }
+  catch { /* The active signer still works when public profile storage is unavailable. */ }
+  renderAccountState();
+  return { signer, pubkey };
+}
+
+async function connectNostrAccount() {
+  const button = $('#connectNostr');
+  const status = $('#accountInlineStatus');
+  button.disabled = true;
+  button.textContent = 'Connecting signer…';
+  status.textContent = 'Requesting your public key from the browser signer. No private key is requested.';
+  try {
+    await requireCurrentIdentity();
+    status.textContent = 'Connected. The public npub is available below; private keys remain in your signer.';
+    showToast('Nostr signer connected. Only your public identity is shown in this app.');
+  } catch (error) {
+    accountConnected = false;
+    status.textContent = error.message || 'Could not connect a NIP-07 signer.';
+    showToast(status.textContent, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = accountConnected ? 'Refresh signer connection' : 'Connect browser signer';
+    renderAccountState();
+  }
+}
+
+function disconnectNostrAccount() {
+  try { localStorage.removeItem(ACCOUNT_KEY); } catch { /* Local storage may be disabled. */ }
+  nostrAccount = null;
+  accountConnected = false;
+  setText('#accountInlineStatus', 'Disconnected from this app. Your signer account and keys were not changed.');
+  renderAccountState();
+}
+
+async function copyNpub() {
+  if (!nostrAccount?.npub) return;
+  try {
+    await navigator.clipboard.writeText(nostrAccount.npub);
+    showToast('npub copied.');
+  } catch {
+    const input = $('#accountNpub');
+    input.focus();
+    input.select();
+    showToast('Select the npub text and copy it manually.', 'error');
+  }
+}
+
+function normalizeRelayInput(value, { secureOnly = false } = {}) {
+  let url;
+  try { url = new URL(String(value || '').trim()); }
+  catch { throw new Error('Enter a valid relay URL.'); }
+  if ((url.protocol !== 'wss:' && url.protocol !== 'ws:') || (secureOnly && url.protocol !== 'wss:') ||
+      url.username || url.password || url.search || url.hash) {
+    throw new Error('Relay URLs must use ws:// or wss:// without credentials, query strings or fragments.');
+  }
+  return url.toString();
+}
+
+function addRelayValues(field, values) {
+  const current = splitLines(field.value);
+  const merged = [...new Set([...current, ...values])];
+  field.value = merged.join('\\n');
+  return merged.length - current.length;
+}
+
+function renderRelayDirectoryResults(items) {
+  const container = $('#relayDirectoryResults');
+  if (!container) return;
+  container.replaceChildren();
+  for (const item of items) {
+    const card = document.createElement('article');
+    card.className = 'relay-directory-card';
+    const copy = document.createElement('div');
+    copy.className = 'relay-directory-copy';
+    const title = document.createElement('strong');
+    title.textContent = item.url;
+    const meta = document.createElement('small');
+    const monitor = item.monitorCount ? item.monitorCount + ' monitor report(s)' : 'Configured relay';
+    const reportTime = item.lastReportedAt ? new Date(item.lastReportedAt * 1000).toLocaleString() : 'No directory timestamp';
+    meta.textContent = [monitor, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'reported open RTT ' + item.rttOpenMs + ' ms' : ''].filter(Boolean).join(' · ');
+    copy.append(title, meta);
+    const status = document.createElement('span');
+    status.className = 'relay-live-state ' + (item.live ? 'live' : 'unverified');
+    status.textContent = item.live ? 'LIVE · ' + item.latencyMs + ' ms' : item.probeError ? 'UNREACHABLE' : 'NOT TESTED';
+    const actions = document.createElement('div');
+    actions.className = 'relay-directory-actions';
+    for (const [label, role] of [['＋ Read', 'read'], ['＋ Write', 'write'], ['＋ Both', 'both']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button button-outline button-small';
+      button.dataset.directoryAction = role;
+      button.dataset.relay = item.url;
+      button.textContent = label;
+      button.disabled = item.live !== true;
+      actions.append(button);
+    }
+    const header = document.createElement('div');
+    header.className = 'relay-directory-card-head';
+    header.append(copy, status);
+    card.append(header, actions);
+    container.append(card);
+  }
+}
+
+function handleRelayDirectoryAction(event) {
+  const button = event.target.closest('button[data-directory-action]');
+  if (!button) return;
+  const relay = button.dataset.relay;
+  if (!relay) return;
+  const form = $('#settingsForm');
+  const role = button.dataset.directoryAction;
+  if (role === 'read' || role === 'both') addRelayValues(form.elements.readRelays, [relay]);
+  if (role === 'write' || role === 'both') addRelayValues(form.elements.relays, [relay]);
+  setText('#relayDirectoryStatus', relay + ' added as ' + role + ' relay suggestion(s). Save configuration to keep it.');
+  showToast('Relay added to the editable ' + role + ' list. Save configuration to persist it.');
+}
+
+function addStarterReadRelays() {
+  const form = $('#settingsForm');
+  const added = addRelayValues(form.elements.readRelays, STARTER_READ_RELAYS);
+  setText('#relayDirectoryStatus', 'Added ' + added + ' starter read-relay suggestion(s). These are starting points, not trusted or guaranteed operators.');
+  showToast('Starter read relays added. Test them before relying on them.');
+}
+
+async function testConfiguredRelays() {
+  const form = $('#settingsForm');
+  const button = $('#testConfiguredRelays');
+  const readRelays = [...new Set(splitLines(form.elements.readRelays.value))];
+  const writeRelays = [...new Set(splitLines(form.elements.relays.value))];
+  const candidates = [
+    ...readRelays.map((url) => ({ url, roles: ['READ'] })),
+    ...writeRelays.map((url) => ({ url, roles: ['WRITE'] })),
+  ];
+  const byUrl = new Map();
+  for (const item of candidates) {
+    const prior = byUrl.get(item.url) || { url: item.url, roles: [] };
+    prior.roles = [...new Set([...prior.roles, ...item.roles])];
+    byUrl.set(item.url, prior);
+  }
+  if (!byUrl.size) {
+    setText('#writeRelayStatus', 'Add at least one read or write relay to test.');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Testing WebSocket…';
+  const results = await Promise.all([...byUrl.values()].map(async (item) => {
+    try {
+      const probe = await probeNostrRelay(item.url, { timeoutMs: 5500 });
+      return { ...item, live: true, latencyMs: probe.latencyMs };
+    } catch (error) {
+      return { ...item, live: false, probeError: error.message };
+    }
+  }));
+  relayDirectoryResults = results;
+  renderRelayDirectoryResults(results);
+  const alive = results.filter((item) => item.live).length;
+  setText('#writeRelayStatus', alive + ' of ' + results.length + ' configured relay connection(s) passed. This checks only the WebSocket handshake, not write permission.');
+  button.disabled = false;
+  button.textContent = 'Test configured relays';
+}
+\nfunction openDatabase() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
@@ -118,6 +325,7 @@ function loadSettings() {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     return {
       servers: Array.isArray(stored.servers) ? stored.servers : [],
+      readRelays: Array.isArray(stored.readRelays) ? stored.readRelays : (Array.isArray(stored.relays) ? stored.relays.slice(0, 5) : []),
       relays: Array.isArray(stored.relays) ? stored.relays : [],
       siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
       siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
@@ -645,8 +853,9 @@ async function handleRecordAction(event) {
 
 function populateSettingsForm() {
   const form = $('#settingsForm');
-  form.elements.servers.value = settings.servers.join('\n');
-  form.elements.relays.value = settings.relays.join('\n');
+  form.elements.servers.value = settings.servers.join('\\n');
+  form.elements.readRelays.value = settings.readRelays.join('\\n');
+  form.elements.relays.value = settings.relays.join('\\n');
   form.elements.siteId.value = settings.siteId;
   form.elements.siteTitle.value = settings.siteTitle;
   form.elements.gatewayHost.value = settings.gatewayHost || 'nsite.lol';
@@ -656,7 +865,8 @@ function handleSettingsSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const serverValues = splitLines(form.elements.servers.value);
-  const relayValues = splitLines(form.elements.relays.value);
+  const readRelayValues = [...new Set(splitLines(form.elements.readRelays.value).map((relay) => normalizeRelayInput(relay, { secureOnly: true })))];
+  const writeRelayValues = [...new Set(splitLines(form.elements.relays.value).map((relay) => normalizeRelayInput(relay, { secureOnly: true })))];
   const siteId = form.elements.siteId.value.trim();
   const siteTitle = safeText(form.elements.siteTitle.value).slice(0, 100);
   const gatewayHost = form.elements.gatewayHost.value.trim().toLowerCase();
@@ -674,29 +884,18 @@ function handleSettingsSubmit(event) {
     try {
       const url = new URL(server);
       if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
-        showToast(`Invalid Blossom server origin: ${server}`, 'error');
+        showToast('Invalid Blossom server origin: ' + server, 'error');
         return;
       }
     } catch {
-      showToast(`Invalid Blossom server origin: ${server}`, 'error');
+      showToast('Invalid Blossom server origin: ' + server, 'error');
       return;
     }
   }
-  for (const relay of relayValues) {
-    try {
-      const url = new URL(relay);
-      if (url.protocol !== 'wss:' && url.protocol !== 'ws:') {
-        showToast(`Invalid relay URL: ${relay}`, 'error');
-        return;
-      }
-    } catch {
-      showToast(`Invalid relay URL: ${relay}`, 'error');
-      return;
-    }
-  }
-  settings = { servers: [...new Set(serverValues)], relays: [...new Set(relayValues)], siteId, siteTitle, gatewayHost };
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK CONFIGURED' : 'LOCAL WORKSPACE');
+  settings = { servers: [...new Set(serverValues)], readRelays: readRelayValues, relays: writeRelayValues, siteId, siteTitle, gatewayHost };
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+  catch (error) { showToast('Could not save network settings in this browser: ' + error.message, 'error'); return; }
+  setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK · ' + settings.readRelays.length + ' READ / ' + settings.relays.length + ' WRITE' : 'LOCAL WORKSPACE');
   closeDialog('settingsDialog');
   render();
   showToast('Network configuration saved in this browser.');
@@ -729,41 +928,43 @@ function renderSetupResults(rows, state) {
   stateElement.classList.toggle('problem', state !== 'READY TO PUBLISH');
 }
 
+async function discoveryBootstrapRelays(form) {
+  return [...new Set([
+    ...splitLines(form.elements.readRelays.value),
+    ...(!splitLines(form.elements.readRelays.value).length ? splitLines(form.elements.relays.value) : []),
+  ])];
+}
+
 async function discoverBlossomServers() {
   const button = $('#discoverBlossomServers');
   const status = $('#serverDiscoveryStatus');
   const form = $('#settingsForm');
-  const relays = [...new Set(splitLines(form.elements.relays.value))];
+  const relays = await discoveryBootstrapRelays(form);
   if (!relays.length) {
-    status.textContent = 'Add one or more read relays first.';
-    showToast('Add a Nostr relay before discovering your BUD-03 server list.', 'error');
+    status.textContent = 'Add a read/discovery relay first, or add a starter relay.';
+    showToast('Add a bootstrap read relay before discovering BUD-03 servers.', 'error');
     return;
   }
   button.disabled = true;
-  button.textContent = 'Reading kind-10063…';
-  status.textContent = 'Checking your own server-list event on the configured relays…';
+  button.textContent = 'Reading kind 10063…';
+  status.textContent = 'Querying your own BUD-03 event on ' + relays.length + ' bootstrap relay(s)…';
   try {
-    const signer = getNostrExtension();
-    if (typeof signer.getPublicKey !== 'function') throw new Error('Your NIP-07 signer does not expose getPublicKey().');
-    const pubkey = await signer.getPublicKey();
-    if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
-    const results = await Promise.allSettled(relays.map((relay) => fetchUserBlossomServers(relay, pubkey)));
-    const discovered = [...new Set(results
-      .filter((result) => result.status === 'fulfilled')
-      .flatMap((result) => result.value))];
-    const failures = results.filter((result) => result.status === 'rejected').length;
-    if (!discovered.length) {
-      status.textContent = failures === relays.length
-        ? 'No readable BUD-03 list found. Check relay connectivity and event availability.'
-        : 'No kind-10063 server list was found for this pubkey on the configured relays.';
-      showToast('No BUD-03 Blossom servers were discovered. You can still add server origins manually.', 'error');
+    const { pubkey } = await requireCurrentIdentity();
+    const results = await Promise.allSettled(relays.map((relay) => fetchUserBlossomServerList(relay, pubkey)));
+    const lists = results.filter((result) => result.status === 'fulfilled' && result.value)
+      .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt);
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    if (!lists.length) {
+      status.textContent = 'No valid kind-10063 list was found. Queried ' + relays.length + ' relay(s); ' + failed + ' query failure(s). You can enter HTTPS Blossom origins manually.';
+      showToast('No BUD-03 server list found for this account.', 'error');
       return;
     }
-    const current = splitLines(form.elements.servers.value);
-    const merged = [...new Set([...current, ...discovered])];
-    form.elements.servers.value = merged.join('\n');
-    status.textContent = `Found ${discovered.length} HTTPS server suggestion(s). ${failures ? failures + ' relay(s) could not be queried. ' : ''}Review the list, run the pre-flight checks and save it yourself. Event signatures are not cryptographically verified by this client.`;
-    showToast(`Added ${discovered.length} BUD-03 server suggestion(s) to the editable field. Nothing was saved or uploaded.`);
+    const latest = lists[0];
+    addRelayValues(form.elements.servers, latest.servers);
+    const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
+    status.textContent = 'Latest valid BUD-03 list from ' + latest.sourceRelay + ' · updated ' + date + ' · ' + latest.servers.length +
+      ' HTTPS server(s). Queried ' + relays.length + ' relay(s); ' + failed + ' failed. Event ID checked; Schnorr signature is not verified by this client. Review and save manually.';
+    showToast('Latest BUD-03 server suggestions added to the editable field. Nothing uploaded or auto-saved.');
   } catch (error) {
     status.textContent = error.message || 'BUD-03 server discovery failed.';
     showToast(status.textContent, 'error');
@@ -777,43 +978,102 @@ async function discoverNostrRelays() {
   const button = $('#discoverNostrRelays');
   const status = $('#relayDiscoveryStatus');
   const form = $('#settingsForm');
-  const bootstrapRelays = [...new Set(splitLines(form.elements.relays.value))];
-  if (!bootstrapRelays.length) {
-    status.textContent = 'Add one bootstrap relay first; NIP-65 discovery queries it.';
-    showToast('Add a Nostr bootstrap relay before discovering your NIP-65 relay list.', 'error');
+  const bootstrap = await discoveryBootstrapRelays(form);
+  if (!bootstrap.length) {
+    status.textContent = 'Add at least one read/discovery relay first.';
+    showToast('Add a bootstrap read relay before NIP-65 lookup.', 'error');
     return;
   }
   button.disabled = true;
-  button.textContent = 'Reading kind-10002…';
-  status.textContent = 'Checking your own NIP-65 relay-list event on the configured bootstrap relays…';
+  button.textContent = 'Reading kind 10002…';
+  status.textContent = 'Querying your NIP-65 list across ' + bootstrap.length + ' read relay(s)…';
   try {
-    const signer = getNostrExtension();
-    if (typeof signer.getPublicKey !== 'function') throw new Error('Your NIP-07 signer does not expose getPublicKey().');
-    const pubkey = await signer.getPublicKey();
-    if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
-    const results = await Promise.allSettled(bootstrapRelays.map((relay) => fetchUserWriteRelays(relay, pubkey)));
-    const discovered = [...new Set(results
-      .filter((result) => result.status === 'fulfilled')
-      .flatMap((result) => result.value))];
-    const failures = results.filter((result) => result.status === 'rejected').length;
-    if (!discovered.length) {
-      status.textContent = failures === bootstrapRelays.length
-        ? 'No readable NIP-65 relay list found. Check bootstrap relay connectivity and event availability.'
-        : 'No kind-10002 write relay list was found for this pubkey on the configured bootstrap relays.';
-      showToast('No NIP-65 write relays were discovered. You can still add relay URLs manually.', 'error');
+    const { pubkey } = await requireCurrentIdentity();
+    const results = await Promise.allSettled(bootstrap.map((relay) => fetchUserNip65RelayList(relay, pubkey)));
+    const lists = results.filter((result) => result.status === 'fulfilled' && result.value)
+      .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt);
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    if (!lists.length) {
+      status.textContent = 'No valid NIP-65 list found for this account. Queried ' + bootstrap.length + ' relay(s); ' + failed + ' failed. Add relays manually or use NIP-66 public discovery.';
+      showToast('No NIP-65 relay list found. Your current relay settings were left untouched.', 'error');
       return;
     }
-    const current = splitLines(form.elements.relays.value);
-    const merged = [...new Set([...current, ...discovered])];
-    form.elements.relays.value = merged.join('\n');
-    status.textContent = `Found ${discovered.length} write-capable relay suggestion(s). ${failures ? failures + ' bootstrap relay(s) could not be queried. ' : ''}Review the list, run the pre-flight checks and save it yourself. Event signatures are not cryptographically verified by this client.`;
-    showToast(`Added ${discovered.length} NIP-65 relay suggestion(s) to the editable field. Nothing was saved or published.`);
+    const latest = lists[0];
+    const addedRead = addRelayValues(form.elements.readRelays, latest.readRelays);
+    const addedWrite = addRelayValues(form.elements.relays, latest.writeRelays);
+    const date = latest.createdAt ? new Date(latest.createdAt * 1000).toLocaleString() : 'timestamp unavailable';
+    status.textContent = 'Latest valid NIP-65 list from ' + latest.sourceRelay + ' · updated ' + date + '. ' +
+      latest.readRelays.length + ' read, ' + latest.writeRelays.length + ' write, ' + latest.bothRelays.length + ' both-role relay(s). ' +
+      addedRead + ' new read and ' + addedWrite + ' new write suggestion(s) added. ' + failed + ' source failure(s). Event ID checked; Schnorr signature not cryptographically verified here. Review and save manually.';
+    setText('#relayDirectoryStatus', 'NIP-65 list found for npub ending ' + nostrAccount.npub.slice(-10) + '. Read and write roles have been separated.');
+    showToast('NIP-65 read/write suggestions added to separate editable fields.');
   } catch (error) {
-    status.textContent = error.message || 'NIP-65 relay discovery failed.';
+    status.textContent = error.message || 'NIP-65 discovery failed.';
     showToast(status.textContent, 'error');
   } finally {
     button.disabled = false;
-    button.textContent = 'Discover my NIP-65 relays ↗';
+    button.textContent = 'Discover my NIP-65 list ↗';
+  }
+}
+
+async function discoverPublicRelays() {
+  const button = $('#discoverPublicRelays');
+  const status = $('#relayDirectoryStatus');
+  const form = $('#settingsForm');
+  const bootstrap = await discoveryBootstrapRelays(form);
+  if (!bootstrap.length) {
+    status.textContent = 'Add starter read relays before searching the NIP-66 relay directory.';
+    showToast('Add one or more read relays as NIP-66 directory sources first.', 'error');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Searching NIP-66…';
+  status.textContent = 'Reading public kind-30166 monitor reports from ' + bootstrap.length + ' directory relay(s)…';
+  try {
+    const results = await Promise.allSettled(bootstrap.map((relay) => discoverNip66Relays(relay, { limit: 180, timeoutMs: 7000 })));
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    const byUrl = new Map();
+    for (const result of results) {
+      if (result.status !== 'fulfilled') continue;
+      for (const candidate of result.value) {
+        const previous = byUrl.get(candidate.url);
+        if (!previous || candidate.monitorCount > previous.monitorCount ||
+            (candidate.monitorCount === previous.monitorCount && candidate.lastReportedAt > previous.lastReportedAt)) {
+          byUrl.set(candidate.url, { ...candidate, sourceCount: (previous?.sourceCount || 0) + 1 });
+        } else {
+          previous.sourceCount = (previous.sourceCount || 0) + 1;
+        }
+      }
+    }
+    const candidates = [...byUrl.values()].sort((left, right) =>
+      right.monitorCount - left.monitorCount || right.lastReportedAt - left.lastReportedAt).slice(0, 30);
+    if (!candidates.length) {
+      relayDirectoryResults = [];
+      renderRelayDirectoryResults([]);
+      status.textContent = 'No kind-30166 relay monitor events were returned. You can still add a known relay URL manually.';
+      showToast('No NIP-66 relay candidates found on the chosen sources.', 'error');
+      return;
+    }
+    status.textContent = 'Found ' + candidates.length + ' candidate(s). Checking live WebSocket reachability before enabling role selection…';
+    const tested = await Promise.all(candidates.slice(0, 24).map(async (candidate) => {
+      try {
+        const probe = await probeNostrRelay(candidate.url, { timeoutMs: 5000 });
+        return { ...candidate, live: true, latencyMs: probe.latencyMs };
+      } catch (error) {
+        return { ...candidate, live: false, probeError: error.message };
+      }
+    }));
+    relayDirectoryResults = tested;
+    renderRelayDirectoryResults(tested);
+    const liveCount = tested.filter((item) => item.live).length;
+    status.textContent = 'NIP-66 reported ' + candidates.length + ' candidate(s); ' + liveCount + ' of ' + tested.length +
+      ' passed a live WebSocket handshake. ' + failed + ' directory source(s) failed. Monitor reports and event signatures are not independently verified; live reachability is checked from this browser. Add only relays you choose.';
+  } catch (error) {
+    status.textContent = error.message || 'NIP-66 relay discovery failed.';
+    showToast(status.textContent, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Explore public relays · NIP-66 ↗';
   }
 }
 
