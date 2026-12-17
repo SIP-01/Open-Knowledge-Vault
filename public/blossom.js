@@ -255,7 +255,7 @@ export async function fetchUserNip65RelayList(relayValue, pubkey, { subscription
     const parsed = parseNip65Event(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
-  candidates.sort((a, b) => b.createdAt - a.createdAt);
+  candidates.sort((a, b) => b.createdAt - a.createdAt || a.eventId.localeCompare(b.eventId));
   if (!candidates.length) {
     return invalidEventCount ? { readRelays: [], writeRelays: [], bothRelays: [], createdAt: 0, invalidEventCount, invalidOnly: true, partial: result.partial === true } : null;
   }
