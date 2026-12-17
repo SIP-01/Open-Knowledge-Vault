@@ -467,7 +467,8 @@ async function testConfiguredRelays() {
   button.disabled = false;
   button.textContent = 'Test configured relays';
 }
-\nfunction openDatabase() {
+
+function openDatabase() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
