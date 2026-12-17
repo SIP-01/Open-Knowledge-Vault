@@ -29,3 +29,12 @@ A successful HTTP upload is not enough. The client performs `GET /<sha256>`, has
 - Confirm storage quotas and retention policy.
 - Avoid counting two hostnames operated by the same storage backend as independent redundancy.
 - Run periodic read-back and restore tests.
+
+
+## Discovering an account's preferred servers (BUD-03)
+
+The setup screen can query a user's kind-10063 BUD-03 event from the configured Nostr relays, using the public key returned by the NIP-07 signer. This is a read-only REQ/EOSE operation; it does not sign, publish, upload or modify relay metadata.
+
+The client checks that the event author matches the requested pubkey, that the NIP-01 event ID matches the serialized event fields, and that each returned `server` value is a plain HTTPS origin. It ignores non-HTTPS URLs, credentials, paths and malformed tags. The current browser client does not perform standalone Schnorr signature verification for this discovery result. Treat returned server origins as untrusted suggestions: review them, run the pre-flight reachability/CORS check, and save the desired list yourself.
+
+The pre-flight probe confirms read access and whether BUD-13 path-based uploads are advertised. It intentionally does not test BUD-02 by writing a probe object. Actual BUD-02 support is confirmed only during a user-initiated upload by validating the returned blob descriptor and reading the exact content hash back.
