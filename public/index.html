@@ -224,7 +224,7 @@
       <div class="dialog-head"><div><p class="eyebrow">NOSTR IDENTITY / SIGNER CONNECTION</p><h2>Connect your Nostr account</h2></div><button class="icon-button" type="button" data-close="accountDialog" aria-label="Close">×</button></div>
       <div class="account-security-note">
         <strong>Your keys stay inside your signer.</strong>
-        <p>The Vault never asks for an nsec or private key. Connect through a NIP-07 browser signer; only your public key and npub are displayed here.</p>
+        <p>The Vault never asks for an nsec or private key. Connect through a NIP-07 browser signer or Amber's NIP-55 Android handoff; only your public key and npub are displayed here.</p>
       </div>
       <div class="account-status-panel">
         <div class="account-status-led" id="accountStatusLed"></div>
@@ -237,6 +237,7 @@
       </div>
       <div class="account-actions">
         <button class="button button-primary" id="connectNostr" type="button">Connect browser signer</button>
+        <button class="button button-outline" id="connectAmber" type="button">Connect Amber · Android</button>
         <button class="button button-outline" id="disconnectNostr" type="button" hidden>Disconnect this app</button>
       </div>
       <p class="account-inline-status" id="accountInlineStatus" role="status">No signer connection has been made in this session.</p>
@@ -244,10 +245,10 @@
         <h3>Create a Nostr identity</h3>
         <p>Create or import keys inside a signer. The Vault does not generate secret keys in-page.</p>
         <a class="account-option" href="https://guides.getalby.com/user-guide/browser-extension/features/nostr" target="_blank" rel="noopener noreferrer">
-          <span><strong>Alby browser extension</strong><small>Create or manage a Nostr account, then connect it here using NIP-07.</small></span><b>↗</b>
+          <span><strong>Alby browser extension</strong><small>Create or import a Nostr key inside Alby, then connect this site using NIP-07. Your secret stays in the extension.</small></span><b>↗</b>
         </a>
         <a class="account-option" href="https://f-droid.org/packages/com.greenart7c3.nostrsigner/" target="_blank" rel="noopener noreferrer">
-          <span><strong>Amber for Android</strong><small>Android signer that keeps keys on-device. This web build's connect action currently expects NIP-07; NIP-55 integration is not yet enabled.</small></span><b>↗</b>
+          <span><strong>Amber for Android</strong><small>Create or import an identity inside Amber, then connect from this Android browser using NIP-55. The signing app keeps the secret key.</small></span><b>↗</b>
         </a>
       </div>
       <p class="account-footnote">Connection is local to this browser. Disconnecting clears the Vault's remembered public identity; it does not delete your Nostr account or revoke permissions in the signer.</p>
