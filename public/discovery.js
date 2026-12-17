@@ -1,6 +1,7 @@
 const OPENALEX_BASE = 'https://api.openalex.org';
 const CROSSREF_BASE = 'https://api.crossref.org';
 const GUTENDEX_BASE = 'https://gutendex.com';
+const INTERNET_ARCHIVE_BASE = 'https://archive.org';
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 
@@ -137,6 +138,41 @@ export function normalizeGutenbergBook(book) {
   };
 }
 
+export function normalizeInternetArchiveItem(item) {
+  if (!item || typeof item !== 'object') throw new Error('Invalid Internet Archive metadata record.');
+  const identifier = clean(item.identifier, 240);
+  if (!/^[a-zA-Z0-9._-]{1,240}$/.test(identifier)) {
+    throw new Error('Internet Archive returned an invalid item identifier.');
+  }
+  const title = clean(item.title);
+  if (!title) throw new Error('Internet Archive returned an item without a title.');
+  const collections = Array.isArray(item.collection)
+    ? item.collection.map((value) => clean(value, 120)).filter(Boolean).slice(0, 8)
+    : item.collection ? [clean(item.collection, 120)] : [];
+  const mediaType = clean(item.mediatype, 40);
+  return {
+    id: '',
+    title,
+    authors: normalizeAuthors(item.creator),
+    year: clean(item.year || item.date, 20),
+    identifier: 'IA:' + identifier,
+    sourceUrl: 'https://archive.org/details/' + encodeURIComponent(identifier),
+    openAccessUrl: '',
+    license: 'unknown',
+    rightsEvidence: '',
+    distributionAllowed: false,
+    notes: [
+      'Imported from Internet Archive Advanced Search. Metadata only; no files, download URLs or full-text content were copied.',
+      'Item-level rights, access restrictions and redistribution permissions have not been verified.',
+      mediaType ? 'Media type: ' + mediaType + '.' : '',
+      collections.length ? 'Collections: ' + collections.join(', ') + '.' : '',
+    ].filter(Boolean).join(' '),
+    sourceProvider: 'internet-archive',
+    sourceRecordId: identifier,
+    sourceMetadataLicense: 'Internet Archive item metadata; verify current reuse terms and item-level rights',
+  };
+}
+
 function boundedPageSize(value) {
   const number = Number(value);
   return Number.isInteger(number) ? Math.min(MAX_PAGE_SIZE, Math.max(1, number)) : DEFAULT_PAGE_SIZE;
@@ -232,5 +268,43 @@ export async function searchMetadata(provider, query, options = {}) {
   if (provider === 'openalex') return searchOpenAlex(query, options);
   if (provider === 'crossref') return searchCrossref(query, options);
   if (provider === 'project-gutenberg') return searchGutenberg(query, options);
+  if (provider === 'internet-archive') return searchInternetArchive(query, options);
   throw new Error('Unsupported metadata provider.');
 }
+
+export async function searchInternetArchive(query, { cursor = '1', perPage = DEFAULT_PAGE_SIZE, fetchImpl = fetch, signal } = {}) {
+  const normalizedQuery = clean(query, 250);
+  if (normalizedQuery.length < 2) throw new Error('Enter at least two characters to search.');
+  const pageSize = boundedPageSize(perPage);
+  const page = cursor === null || cursor === '' ? 1 : Number(cursor);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) {
+    throw new Error('Invalid Internet Archive metadata page number.');
+  }
+  const phrase = '"' + normalizedQuery.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const params = new URLSearchParams({
+    q: 'mediatype:texts AND (title:' + phrase + ' OR creator:' + phrase + ')',
+    rows: String(pageSize),
+    page: String(page),
+    output: 'json',
+  });
+  for (const field of ['identifier', 'title', 'creator', 'year', 'date', 'mediatype', 'collection']) {
+    params.append('fl[]', field);
+  }
+  const response = await fetchImpl(INTERNET_ARCHIVE_BASE + '/advancedsearch.php?' + params.toString(), {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  const data = await parseJsonResponse(response, 'Internet Archive');
+  const responseData = data.response || {};
+  const docs = Array.isArray(responseData.docs) ? responseData.docs : [];
+  const total = Number.isFinite(responseData.numFound) ? responseData.numFound : null;
+  return {
+    provider: 'internet-archive',
+    records: docs.map(normalizeInternetArchiveItem),
+    nextToken: total !== null && page * pageSize < total ? String(page + 1) : null,
+    total,
+  };
+}
+
+
