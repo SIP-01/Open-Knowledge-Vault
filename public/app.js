@@ -176,10 +176,12 @@ function createNip55Provider() {
           if (!Number.isSafeInteger(expiration) || expiration <= Math.floor(Date.now() / 1000) + 15) {
             const remaining = completed.filter((entry) => entry !== cached);
             localStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events: remaining }));
-            throw new Error('The saved Amber upload authorization has expired. Press the action again to approve a fresh one.');
+          } else {
+            return signed;
           }
+        } else {
+          return signed;
         }
-        return signed;
       }
 
       const existing = readNip55StoredValue(NIP55_PENDING_KEY);
@@ -397,11 +399,12 @@ function renderRelayDirectoryResults(items) {
     const monitor = item.monitorCount ? item.monitorCount + ' monitor report(s)' : 'Configured relay';
     const reportTime = item.lastReportedAt ? new Date(item.lastReportedAt * 1000).toLocaleString() : 'No directory timestamp';
     const sourceCount = item.sourceCount ? item.sourceCount + ' directory source(s)' : '';
+    const roles = item.roles?.length ? item.roles.join(' / ') : '';
     const nip11 = [item.software, item.version].filter(Boolean).join(' · ');
     const supported = item.supportedNips?.length ? 'NIPs ' + item.supportedNips.slice(0, 10).join(', ') : '';
     const limits = item.limitations?.auth_required ? 'auth required' : item.limitations?.payment_required ? 'payment required' : '';
     const description = item.description ? String(item.description).slice(0, 140) : '';
-    meta.textContent = [nip11, monitor, sourceCount, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'monitor RTT ' + item.rttOpenMs + ' ms' : '', supported, limits, item.nip11Source, description].filter(Boolean).join(' · ');
+    meta.textContent = [roles, nip11, monitor, sourceCount, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'monitor RTT ' + item.rttOpenMs + ' ms' : '', supported, limits, item.nip11Source, description].filter(Boolean).join(' · ');
     copy.append(title, meta);
     const status = document.createElement('span');
     status.className = 'relay-live-state ' + (item.live ? 'live' : 'unverified');
