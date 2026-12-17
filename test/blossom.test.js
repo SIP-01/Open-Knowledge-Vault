@@ -359,7 +359,7 @@ test('BUD-03 discovery ignores events not authored by the requested pubkey', asy
   assert.deepEqual(servers, []);
 });
 
-test('BUD-03 discovery rejects an event with a valid ID but an invalid Schnorr signature', async () => {
+test('BUD-03 discovery ignores an event with a valid ID but an invalid Schnorr signature', async () => {
   const pubkey = testPubkey(1);
   const event = await makeBuds03Event(1, [['server', 'https://blossom.example']]);
   event.sig = '00'.repeat(64);
@@ -383,13 +383,10 @@ test('BUD-03 discovery rejects an event with a valid ID but an invalid Schnorr s
     close() {}
   }
 
-  await assert.rejects(
-    () => fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidSignatureSocket }),
-    /Schnorr signature is invalid/i,
-  );
+  assert.deepEqual(await fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidSignatureSocket }), []);
 });
 
-test('BUD-03 discovery rejects an event whose id does not match its signed fields', async () => {
+test('BUD-03 discovery ignores an event whose id does not match its signed fields', async () => {
   const pubkey = testPubkey(1);
   const event = await makeBuds03Event(1, [['server', 'https://blossom.example']]);
   event.id = 'f'.repeat(64);
@@ -415,10 +412,7 @@ test('BUD-03 discovery rejects an event whose id does not match its signed field
     close() {}
   }
 
-  await assert.rejects(
-    () => fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidEventSocket }),
-    /event ID or Schnorr signature is invalid/i,
-  );
+  assert.deepEqual(await fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidEventSocket }), []);
 });
 
 
@@ -462,7 +456,7 @@ test('NIP-65 relay discovery suggests write and unmarked relays but skips read-o
   assert.deepEqual(relays, ['wss://write-one.example/', 'wss://both.example/']);
 });
 
-test('NIP-65 relay discovery rejects event IDs that do not match event fields', async () => {
+test('NIP-65 relay discovery ignores event IDs that do not match event fields', async () => {
   const pubkey = testPubkey(1);
   const event = await makeNip65Event(1, [['r', 'wss://relay.example', 'write']]);
   event.id = 'f'.repeat(64);
@@ -488,13 +482,10 @@ test('NIP-65 relay discovery rejects event IDs that do not match event fields', 
     close() {}
   }
 
-  await assert.rejects(
-    () => fetchUserWriteRelays('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidNip65Socket }),
-    /event ID or Schnorr signature is invalid/i,
-  );
+  assert.deepEqual(await fetchUserWriteRelays('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidNip65Socket }), []);
 });
 
-test('NIP-65 discovery rejects an event with a valid ID but an invalid Schnorr signature', async () => {
+test('NIP-65 discovery ignores an event with a valid ID but an invalid Schnorr signature', async () => {
   const pubkey = testPubkey(1);
   const event = await makeNip65Event(1, [['r', 'wss://forged.example', 'write']]);
   event.sig = '00'.repeat(64);
@@ -518,10 +509,10 @@ test('NIP-65 discovery rejects an event with a valid ID but an invalid Schnorr s
     close() {}
   }
 
-  await assert.rejects(
-    () => fetchUserNip65RelayList('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidSignatureSocket }),
-    /Schnorr signature is invalid/i,
-  );
+  const result = await fetchUserNip65RelayList('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidSignatureSocket });
+  assert.equal(result.invalidOnly, true);
+  assert.equal(result.invalidEventCount, 1);
+  assert.deepEqual(result.writeRelays, []);
 });
 
 test('NIP-65 discovery separates read and write relay roles from both-marker and unmarked tags', async () => {
