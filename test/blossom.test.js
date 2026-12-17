@@ -674,4 +674,5 @@ test('NIP-66 discovery preserves Tor candidates and rejects unsigned monitor rep
   assert.equal(clearnet.version, '1.0');
   assert.deepEqual(tor.networkTypes, ['tor']);
   assert.deepEqual(tor.requirements, ['auth']);
+  assert.equal(result.invalidEventCount, 1);
 });
