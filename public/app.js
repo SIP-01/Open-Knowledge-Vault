@@ -1,11 +1,13 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays } from './blossom.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays, buildNip55RequestUri } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'open-knowledge-vault.catalog.v1';
 const SETTINGS_KEY = 'open-knowledge-vault.settings.v1';
 const ACCOUNT_KEY = 'open-knowledge-vault.account.v1';
+const NIP55_PENDING_KEY = 'open-knowledge-vault.nip55.pending.v1';
+const NIP55_COMPLETE_KEY = 'open-knowledge-vault.nip55.complete.v1';
 const STARTER_READ_RELAYS = ['wss://relay.primal.net/', 'wss://relay.snort.social/', 'wss://purplepag.es/'];
 const DB_NAME = 'open-knowledge-vault-files';
 const DB_STORE = 'objects';
@@ -37,9 +39,27 @@ function loadRememberedAccount() {
   try {
     const saved = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null');
     if (!saved || !/^[a-f0-9]{64}$/.test(saved.pubkey || '')) return null;
-    return { pubkey: saved.pubkey, npub: encodeNpub(saved.pubkey), connectedAt: Number(saved.connectedAt) || 0 };
+    return {
+      pubkey: saved.pubkey,
+      npub: encodeNpub(saved.pubkey),
+      signerMode: saved.signerMode === 'nip55' ? 'nip55' : 'nip07',
+      connectedAt: Number(saved.connectedAt) || 0,
+    };
   } catch {
     return null;
+  }
+}
+
+function persistRememberedAccount() {
+  if (!nostrAccount?.pubkey) return;
+  try {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({
+      pubkey: nostrAccount.pubkey,
+      signerMode: nostrAccount.signerMode || 'nip07',
+      connectedAt: nostrAccount.connectedAt || Date.now(),
+    }));
+  } catch {
+    // The signer still works when local storage is unavailable.
   }
 }
 
@@ -47,11 +67,12 @@ function renderAccountState() {
   const hasIdentity = Boolean(nostrAccount?.pubkey);
   const led = $('#accountStatusLed');
   if (led) led.classList.toggle('connected', accountConnected);
-  setText('#accountStatus', accountConnected ? 'Signer connected' : hasIdentity ? 'Identity remembered · signer not connected' : 'Not connected');
+  const modeLabel = nostrAccount?.signerMode === 'nip55' ? 'Amber · NIP-55' : 'Browser extension · NIP-07';
+  setText('#accountStatus', accountConnected ? 'Signer connected' : hasIdentity ? 'Identity remembered · reconnect to sign' : 'Not connected');
   setText('#accountStatusDetail', accountConnected
-    ? 'The browser signer responded with this public key. Secret key material remains inside the signer.'
+    ? modeLabel + ' responded with your public key. Secret key material stays inside the signer.'
     : hasIdentity
-      ? 'This browser remembers the public identity only. Reconnect your signer before signing or publishing.'
+      ? 'This browser remembers your public identity only. Reconnect your signer before signing or publishing.'
       : 'Connect an existing signer or create a new identity inside a supported wallet.');
   const identity = $('#accountIdentity');
   if (identity) identity.hidden = !hasIdentity;
@@ -66,15 +87,175 @@ function renderAccountState() {
   if (openButton) openButton.textContent = accountConnected ? 'Nostr · connected' : hasIdentity ? 'Nostr · reconnect' : 'Connect Nostr';
 }
 
+function nip55CallbackUrl(resultName, state) {
+  const callback = new URL(location.pathname, location.origin);
+  callback.searchParams.set('nostr55_state', state);
+  callback.searchParams.set(resultName, '');
+  return callback.toString();
+}
+
+function beginNip55PublicKeyRequest() {
+  const state = crypto.randomUUID();
+  try {
+    sessionStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
+      action: 'get_public_key',
+      state,
+      createdAt: Date.now(),
+    }));
+  } catch {
+    throw new Error('Session storage is unavailable; the Android signer return flow cannot be secured.');
+  }
+  const callbackUrl = nip55CallbackUrl('nostr55_pubkey', state);
+  const request = buildNip55RequestUri({ type: 'get_public_key', callbackUrl });
+  setText('#accountInlineStatus', 'Opening Amber. Approve the public-key request, then return to this page.');
+  location.href = request;
+}
+
+async function verifyNip55SignedEvent(event, unsigned) {
+  if (!event || event.kind !== unsigned.kind || event.created_at !== unsigned.created_at ||
+      event.content !== unsigned.content || event.pubkey !== nostrAccount?.pubkey ||
+      !Array.isArray(event.tags) || JSON.stringify(event.tags) !== JSON.stringify(unsigned.tags) ||
+      !/^[a-f0-9]{64}$/.test(event.id || '') || !/^[a-f0-9]{128}$/.test(event.sig || '')) {
+    throw new Error('Amber returned a signed event that does not match the pending request.');
+  }
+  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
+  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
+  if (expectedId !== event.id) throw new Error('The returned NIP-55 event ID does not match its signed fields.');
+  return event;
+}
+
+function readNip55StoredValue(key) {
+  try { return JSON.parse(sessionStorage.getItem(key) || 'null'); }
+  catch { return null; }
+}
+
+function createNip55Provider() {
+  return {
+    async getPublicKey() {
+      if (!nostrAccount?.pubkey || nostrAccount.signerMode !== 'nip55') {
+        throw new Error('Connect Amber with NIP-55 before using the Android signer.');
+      }
+      return nostrAccount.pubkey;
+    },
+    async signEvent(unsigned) {
+      const completed = readNip55StoredValue(NIP55_COMPLETE_KEY);
+      if (completed?.event && completed?.state) {
+        const pending = readNip55StoredValue(NIP55_PENDING_KEY);
+        const sameRequest = pending?.action === 'sign_event' &&
+          pending.state === completed.state &&
+          JSON.stringify(pending.unsigned) === JSON.stringify(unsigned);
+        if (sameRequest) {
+          const signed = await verifyNip55SignedEvent(completed.event, unsigned);
+          sessionStorage.removeItem(NIP55_COMPLETE_KEY);
+          sessionStorage.removeItem(NIP55_PENDING_KEY);
+          return signed;
+        }
+      }
+
+      const existing = readNip55StoredValue(NIP55_PENDING_KEY);
+      if (existing?.action === 'sign_event') {
+        if (JSON.stringify(existing.unsigned) !== JSON.stringify(unsigned)) {
+          throw new Error('An earlier Amber signing request is still pending. Return to this page and resume that request first.');
+        }
+        throw new Error('Amber signing request is pending. Approve it in Amber, return to this page, then press the action again to continue.');
+      }
+
+      const state = crypto.randomUUID();
+      try {
+        sessionStorage.setItem(NIP55_PENDING_KEY, JSON.stringify({
+          action: 'sign_event',
+          state,
+          unsigned,
+          createdAt: Date.now(),
+        }));
+        sessionStorage.removeItem(NIP55_COMPLETE_KEY);
+      } catch {
+        throw new Error('Session storage is unavailable; the Android signing return flow cannot be secured.');
+      }
+      const callbackUrl = nip55CallbackUrl('nostr55_event', state);
+      const request = buildNip55RequestUri({
+        type: 'sign_event',
+        payload: JSON.stringify(unsigned),
+        callbackUrl,
+        returnType: 'event',
+        compressionType: 'none',
+      });
+      setText('#accountInlineStatus', 'Opening Amber for a signing approval. Approve the event, return here, then press the action again to resume.');
+      location.href = request;
+      throw new Error('Amber approval opened. Return to the Vault after approving, then press the action again to resume.');
+    },
+  };
+}
+
+function getActiveSigner() {
+  if (typeof window !== 'undefined' && window.nostr &&
+      typeof window.nostr.getPublicKey === 'function' && typeof window.nostr.signEvent === 'function') {
+    return window.nostr;
+  }
+  if (nostrAccount?.signerMode === 'nip55') return createNip55Provider();
+  return getNostrExtension();
+}
+
+async function processNip55Callback() {
+  const url = new URL(location.href);
+  const state = url.searchParams.get('nostr55_state');
+  if (!state) return;
+  const pending = readNip55StoredValue(NIP55_PENDING_KEY);
+  if (!pending || pending.state !== state) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    showToast('Ignored an unmatched NIP-55 callback. No account or event was changed.', 'error');
+    return;
+  }
+  if (url.searchParams.get('rejected') === 'true') {
+    sessionStorage.removeItem(NIP55_PENDING_KEY);
+    history.replaceState(null, '', location.pathname + location.hash);
+    showToast('The Nostr signer request was rejected.', 'error');
+    return;
+  }
+  if (pending.action === 'get_public_key') {
+    const pubkey = url.searchParams.get('nostr55_pubkey') || url.searchParams.get('result') || '';
+    if (!/^[a-f0-9]{64}$/.test(pubkey)) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      showToast('Amber did not return a valid public key. Reconnect and approve the request.', 'error');
+      return;
+    }
+    nostrAccount = { pubkey, npub: encodeNpub(pubkey), signerMode: 'nip55', connectedAt: Date.now() };
+    accountConnected = true;
+    persistRememberedAccount();
+    sessionStorage.removeItem(NIP55_PENDING_KEY);
+    history.replaceState(null, '', location.pathname + location.hash);
+    return;
+  }
+  if (pending.action === 'sign_event') {
+    const raw = url.searchParams.get('nostr55_event') || url.searchParams.get('event') || url.searchParams.get('result') || '';
+    let event;
+    try { event = JSON.parse(raw); }
+    catch {
+      history.replaceState(null, '', location.pathname + location.hash);
+      showToast('Amber returned an unreadable event. Re-open the pending action and approve it again.', 'error');
+      return;
+    }
+    try {
+      await verifyNip55SignedEvent(event, pending.unsigned);
+      sessionStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ state, event }));
+      history.replaceState(null, '', location.pathname + location.hash);
+      showToast('Amber approved the signing request. Return to the action and press it again to continue.');
+    } catch (error) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      showToast(error.message || 'The Android signer response did not match the request.', 'error');
+    }
+  }
+}
+
 async function requireCurrentIdentity() {
-  const signer = getNostrExtension();
+  const signer = getActiveSigner();
   if (typeof signer.getPublicKey !== 'function') throw new Error('The active signer does not expose getPublicKey().');
   const pubkey = await signer.getPublicKey();
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid 64-character public key.');
-  nostrAccount = { pubkey, npub: encodeNpub(pubkey), connectedAt: Date.now() };
+  const signerMode = signer === window.nostr ? 'nip07' : (nostrAccount?.signerMode || 'nip07');
+  nostrAccount = { pubkey, npub: encodeNpub(pubkey), signerMode, connectedAt: Date.now() };
   accountConnected = true;
-  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ pubkey, connectedAt: nostrAccount.connectedAt })); }
-  catch { /* The active signer still works when public profile storage is unavailable. */ }
+  persistRememberedAccount();
   renderAccountState();
   return { signer, pubkey };
 }
@@ -84,10 +265,14 @@ async function connectNostrAccount() {
   const status = $('#accountInlineStatus');
   button.disabled = true;
   button.textContent = 'Connecting signer…';
-  status.textContent = 'Requesting your public key from the browser signer. No private key is requested.';
+  status.textContent = 'Requesting your public key from an installed NIP-07 browser signer. No private key is requested.';
   try {
+    if (!window.nostr && /Android/i.test(navigator.userAgent)) {
+      beginNip55PublicKeyRequest();
+      return;
+    }
     await requireCurrentIdentity();
-    status.textContent = 'Connected. The public npub is available below; private keys remain in your signer.';
+    status.textContent = 'Connected. Your public npub is available below; private keys remain in your signer.';
     showToast('Nostr signer connected. Only your public identity is shown in this app.');
   } catch (error) {
     accountConnected = false;
@@ -100,8 +285,27 @@ async function connectNostrAccount() {
   }
 }
 
+function connectAmberAccount() {
+  try {
+    if (!/Android/i.test(navigator.userAgent)) {
+      setText('#accountInlineStatus', 'Amber NIP-55 is designed for Android. Use a NIP-07 browser extension here, or open this PWA on Android.');
+      showToast('Amber's NIP-55 handoff is available on Android.', 'error');
+      return;
+    }
+    beginNip55PublicKeyRequest();
+  } catch (error) {
+    setText('#accountInlineStatus', error.message || 'Could not start the Amber connection.');
+    showToast(error.message || 'Could not start Amber connection.', 'error');
+  }
+}
+
 function disconnectNostrAccount() {
   try { localStorage.removeItem(ACCOUNT_KEY); } catch { /* Local storage may be disabled. */ }
+  try {
+    const pending = readNip55StoredValue(NIP55_PENDING_KEY);
+    if (pending?.action === 'sign_event') sessionStorage.removeItem(NIP55_PENDING_KEY);
+    sessionStorage.removeItem(NIP55_COMPLETE_KEY);
+  } catch { /* Session storage may be disabled. */ }
   nostrAccount = null;
   accountConnected = false;
   setText('#accountInlineStatus', 'Disconnected from this app. Your signer account and keys were not changed.');
@@ -135,7 +339,7 @@ function normalizeRelayInput(value, { secureOnly = false } = {}) {
 function addRelayValues(field, values) {
   const current = splitLines(field.value);
   const merged = [...new Set([...current, ...values])];
-  field.value = merged.join('\\n');
+  field.value = merged.join('\n');
   return merged.length - current.length;
 }
 
@@ -323,16 +527,18 @@ async function loadCatalog() {
 function loadSettings() {
   try {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    const legacyRelays = Array.isArray(stored.relays) ? stored.relays : [];
     return {
       servers: Array.isArray(stored.servers) ? stored.servers : [],
-      readRelays: Array.isArray(stored.readRelays) ? stored.readRelays : (Array.isArray(stored.relays) ? stored.relays.slice(0, 5) : []),
-      relays: Array.isArray(stored.relays) ? stored.relays : [],
+      // Older versions had a single relay list. Keep it in both roles during migration.
+      readRelays: Array.isArray(stored.readRelays) ? stored.readRelays : legacyRelays,
+      relays: legacyRelays,
       siteId: typeof stored.siteId === 'string' ? stored.siteId : 'vault',
       siteTitle: typeof stored.siteTitle === 'string' ? stored.siteTitle : 'Open Knowledge Vault',
       gatewayHost: typeof stored.gatewayHost === 'string' ? stored.gatewayHost : 'nsite.lol',
     };
   } catch {
-    return { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault', gatewayHost: 'nsite.lol' };
+    return { servers: [], readRelays: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault', gatewayHost: 'nsite.lol' };
   }
 }
 
@@ -800,7 +1006,7 @@ async function replicateRecord(record) {
   if (!stored?.blob) throw new Error('The original file is not present in this browser. Re-attach it from a trusted source.');
   const actualHash = await sha256Hex(stored.blob);
   if (actualHash !== record.fileHash) throw new Error('Local file integrity check failed; upload stopped.');
-  const provider = getNostrExtension();
+  const provider = getActiveSigner();
   const authorization = await createUploadAuthorization(provider, settings.servers, [record.fileHash]);
   const results = await Promise.allSettled(settings.servers.map((server) => uploadBlob(server, stored.blob, provider, { authorization })));
   const verified = results.filter((result) => result.status === 'fulfilled').map((result) => result.value.server);
@@ -1096,7 +1302,7 @@ async function runNsiteSetupChecks() {
 
   let signerOk = false;
   try {
-    const signer = getNostrExtension();
+    const signer = getActiveSigner();
     if (typeof signer.getPublicKey !== 'function') throw new Error('The NIP-07 extension does not expose getPublicKey().');
     const pubkey = await signer.getPublicKey();
     if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
@@ -1248,6 +1454,7 @@ function wireEvents() {
   $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
   $('#accountOpen').addEventListener('click', () => { renderAccountState(); openDialog('accountDialog'); });
   $('#connectNostr').addEventListener('click', connectNostrAccount);
+  $('#connectAmber').addEventListener('click', connectAmberAccount);
   $('#disconnectNostr').addEventListener('click', disconnectNostrAccount);
   $('#copyNpub').addEventListener('click', copyNpub);
   $('#addBootstrapRelays').addEventListener('click', addStarterReadRelays);
@@ -1309,6 +1516,7 @@ async function init() {
   settings = loadSettings();
   nostrAccount = loadRememberedAccount();
   accountConnected = false;
+  await processNip55Callback();
   await loadCatalog();
   wireEvents();
   render();
