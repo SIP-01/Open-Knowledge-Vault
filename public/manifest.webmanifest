@@ -1,9 +1,24 @@
 {
   "name": "Open Knowledge Vault",
   "short_name": "Knowledge Vault",
+  "description": "A decentralized, rights-aware workspace to discover, verify and preserve open knowledge.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#101210",
-  "theme_color": "#101210",
-  "icons": [{"src":"/favicon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "background_color": "#050807",
+  "theme_color": "#080d09",
+  "icons": [
+    {
+      "src": "/brand/okv-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/okv-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
 }
