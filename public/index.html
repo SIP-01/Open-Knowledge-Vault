@@ -218,9 +218,89 @@
     <form id="settingsForm" class="dialog-card" method="dialog">
       <div class="dialog-head"><div><p class="eyebrow">03 / NETWORK CONFIGURATION</p><h2>Storage & relays</h2></div><button class="icon-button" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
       <p class="dialog-intro">Use servers you operate or trust. The app checks BUD-13 support first and automatically falls back to BUD-02. Uploads use short-lived BUD-11 authorization and read-back SHA-256 verification. Browser CORS must permit this site's origin.</p>
-      <label class="field field-wide">Blossom servers <small>One HTTPS origin per line. Use at least two independent operators for redundancy.</small><textarea name="servers" rows="4" placeholder="https://blossom-one.example&#10;https://blossom-two.example"></textarea>
-        <div class="server-discovery-tools"><button class="button button-outline button-small" id="discoverBlossomServers" type="button">Discover my BUD-03 servers ↗</button><small id="serverDiscoveryStatus">Reads your kind-10063 list from the configured relays. Suggestions are not auto-saved or trusted.</small></div>
+      <label class="field field-wide">Blossom storage servers
+        <small>One HTTPS origin per line. These are file-storage servers, not Nostr relays. The first server is your preferred upload destination; independent backups are recommended.</small>
+        <textarea name="servers" rows="4" placeholder="https://blossom.nostr.build&#10;https://blossom.oslim.dev"></textarea>
       </label>
+      <section class="blossom-onboarding" aria-labelledby="blossomOnboardingTitle">
+        <div class="blossom-onboarding-head">
+          <div><p class="eyebrow">01 / STORAGE DIRECTORY</p><h3 id="blossomOnboardingTitle">Start with free Blossom storage</h3></div>
+          <span class="relay-role-badge">EDITABLE</span>
+        </div>
+        <p class="blossom-onboarding-intro">Fresh installs include two free/community suggestions. Remove them, reorder them or add your own. A listed server is not trusted until you check it; read checks do not prove write permission, quota or long-term retention.</p>
+        <div class="blossom-starter-grid" id="blossomProviderList">
+          <article class="blossom-provider-card">
+            <div class="blossom-provider-top"><span class="blossom-provider-tag free">FREE STARTER</span><span class="blossom-provider-operator">nostr.build</span></div>
+            <strong>Nostr.build community Blossom</strong>
+            <p>Free uploads for images, audio and video; provider states a 20 MiB per-file limit and no expiry on the free tier. BUD-11 signer authorization is required.</p>
+            <code>https://blossom.nostr.build</code>
+            <div class="blossom-provider-actions">
+              <button class="button button-outline button-small" type="button" data-blossom-url="https://blossom.nostr.build" data-blossom-name="Nostr.build">Add server</button>
+              <a href="https://blossom.nostr.build/" target="_blank" rel="noopener noreferrer">Limits & details ↗</a>
+            </div>
+          </article>
+          <article class="blossom-provider-card">
+            <div class="blossom-provider-top"><span class="blossom-provider-tag community">COMMUNITY</span><span class="blossom-provider-operator">Lotus</span></div>
+            <strong>Lotus community Blossom</strong>
+            <p>Operator lists free storage, 8 GB per user, up to 100 MB per file and permanent retention. As with any community host, review the operator and test from your browser.</p>
+            <code>https://blossom.oslim.dev</code>
+            <div class="blossom-provider-actions">
+              <button class="button button-outline button-small" type="button" data-blossom-url="https://blossom.oslim.dev" data-blossom-name="Lotus">Add server</button>
+              <a href="https://blossom.happytavern.co/" target="_blank" rel="noopener noreferrer">Server details ↗</a>
+            </div>
+          </article>
+          <article class="blossom-provider-card">
+            <div class="blossom-provider-top"><span class="blossom-provider-tag free">FREE TIER</span><span class="blossom-provider-operator">Nodana</span></div>
+            <strong>Nodana hosted Blossom</strong>
+            <p>Optional third choice. Free plan lists 500 MB total storage and 20 MiB files, but you must register your public key with Nodana first.</p>
+            <code>https://blossom.nodana.app</code>
+            <div class="blossom-provider-actions">
+              <button class="button button-outline button-small" type="button" data-blossom-url="https://blossom.nodana.app" data-blossom-name="Nodana">Add server</button>
+              <a href="https://nodana.io/blog/hosted-nostr-relay-and-blossom-server" target="_blank" rel="noopener noreferrer">Setup & plans ↗</a>
+            </div>
+          </article>
+        </div>
+        <div class="blossom-toolbar">
+          <button class="button button-outline button-small" id="addBlossomStarters" type="button">Add free starters</button>
+          <button class="button button-outline button-small" id="checkBlossomServers" type="button">Check listed servers</button>
+          <button class="button button-quiet button-small" id="clearBlossomServers" type="button">Clear list</button>
+        </div>
+        <p class="blossom-health-status" id="blossomHealthStatus" role="status">Checks are read-only. No upload, signer approval or payment is triggered.</p>
+        <div class="blossom-health-results" id="blossomHealthResults" aria-live="polite"></div>
+
+        <div class="blossom-provider-directory">
+          <div><p class="eyebrow">PAID / MANAGED OPTIONS</p><h4>Need more capacity or your own service?</h4></div>
+          <div class="blossom-paid-grid">
+            <article class="blossom-provider-card paid">
+              <span class="blossom-provider-tag paid">PAID STORAGE + RELAY</span>
+              <strong>Nostr.build private plan</strong>
+              <p>Plans currently start at $18/year for 5 GB private storage; plans include your own Nostr relay and a dedicated Blossom address.</p>
+              <a href="https://account.nostr.build/plans" target="_blank" rel="noopener noreferrer">Compare plans ↗</a>
+            </article>
+            <article class="blossom-provider-card paid">
+              <span class="blossom-provider-tag paid">PAID STORAGE</span>
+              <strong>Blosstr</strong>
+              <p>Paid pubkey-based storage from $240/year for 20 GB, with files up to 1 GB and Lightning payments. Storage-only; keep your Nostr relay choice separate.</p>
+              <a href="https://blosstr.com/" target="_blank" rel="noopener noreferrer">Plans & server ↗</a>
+            </article>
+            <article class="blossom-provider-card paid">
+              <span class="blossom-provider-tag paid">MANAGED HOSTING</span>
+              <strong>LNVPS · Route96</strong>
+              <p>Managed Blossom / NIP-96 deployment from €2.50/month, with a hostname and TLS. A good route to a server you control.</p>
+              <a href="https://lnvps.net/apps/route96" target="_blank" rel="noopener noreferrer">Deploy Route96 ↗</a>
+            </article>
+          </div>
+        </div>
+        <div class="blossom-directory-links">
+          <strong>Find more storage servers</strong>
+          <a href="https://blossomservers.com/" target="_blank" rel="noopener noreferrer">BlossomServers community directory ↗</a>
+          <a href="https://github.com/hzrd149/blossom" target="_blank" rel="noopener noreferrer">Blossom protocol & BUDs ↗</a>
+        </div>
+      </section>
+      <div class="server-discovery-tools">
+        <button class="button button-outline button-small" id="discoverBlossomServers" type="button">Discover my BUD-03 servers ↗</button>
+        <small id="serverDiscoveryStatus">Reads your signed kind-10063 server list from the configured relays. Suggestions are added to the editable field; nothing is auto-saved.</small>
+      </div>
       <section class="relay-setup-section" aria-labelledby="relaySetupTitle">
         <div class="relay-setup-heading">
           <div><p class="eyebrow">01 / NOSTR TRANSPORT</p><h3 id="relaySetupTitle">Read & discovery relays</h3></div>
@@ -236,7 +316,12 @@
           <button class="button button-outline button-small" id="discoverPublicRelays" type="button">Explore public relays · NIP-66 ↗</button>
           <button class="button button-outline button-small" id="discoverNostrRelays" type="button">Discover my NIP-65 list ↗</button>
         </div>
-        <p class="relay-inline-status" id="relayDirectoryStatus" role="status">No relay directory search run yet. NIP-66 results are candidates until the live connection check passes.</p>
+        <div class="relay-discovery-links">
+          <a href="https://nsite.lol/sites?sort=name" target="_blank" rel="noopener noreferrer">Find 0xRelay Finder in the Nsite directory ↗</a>
+          <a href="https://nostrmap.com/find/" target="_blank" rel="noopener noreferrer">NostrMap live relay finder ↗</a>
+          <a href="https://nostr-tools.com/nostr-relays" target="_blank" rel="noopener noreferrer">Relay list, limits & paid-access notes ↗</a>
+        </div>
+        <p class="relay-inline-status" id="relayDirectoryStatus" role="status">NIP-66 results are candidates until the live connection check passes. External directories are references; always test a relay before selecting it.</p>
         <div class="relay-directory-list" id="relayDirectoryResults"></div>
         <p class="relay-help">Blossom, NIP-65 and NIP-66 discovery query your configured read and write relays as possible sources.</p>
         <p class="relay-inline-status" id="relayDiscoveryStatus">NIP-65 discovery will separate read-only, write-only and both-role relay tags.</p>
@@ -252,8 +337,10 @@
           <textarea name="relays" rows="3" placeholder="wss://relay.primal.net&#10;wss://relay.damus.io&#10;wss://nos.lol"></textarea>
         </label>
         <div class="relay-toolbar">
+          <button class="button button-outline button-small" id="addStarterWriteRelays" type="button">Restore free write starters</button>
           <button class="button button-outline button-small" id="testConfiguredRelays" type="button">Test configured relays</button>
         </div>
+        <p class="relay-help">Starter write relays are public shared services, not private storage. Your signed posts and Nsite events are public when you publish; remove any destination you do not trust.</p>
         <p class="relay-inline-status" id="writeRelayStatus" role="status">No write relays tested yet.</p>
       </section>
       <div class="form-grid compact-grid">
