@@ -729,6 +729,7 @@ function sourceLabel(provider) {
     openalex: 'OPENALEX · CC0 METADATA',
     crossref: 'CROSSREF · PUBLIC BIBLIOGRAPHIC METADATA',
     'project-gutenberg': 'PROJECT GUTENBERG · CATALOGUE METADATA',
+    'internet-archive': 'INTERNET ARCHIVE · ITEM METADATA ONLY',
   })[provider] || String(provider || 'PUBLIC INDEX').toUpperCase();
 }
 
@@ -749,6 +750,41 @@ function importMetadataPage() {
     showToast(`Imported ${imported} metadata record(s)${duplicates ? `; skipped ${duplicates} duplicate(s)` : ''}. No full-text files were copied.`);
   }
   renderDiscovery();
+}
+
+async function importStarterMetadata() {
+  const button = $('#emptyStarterImport');
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Loading metadata…';
+  }
+  try {
+    const response = await fetch('/catalog.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not load the starter catalogue (' + response.status + ').');
+    const starter = normalizeCatalog(await response.json());
+    let imported = 0;
+    let duplicates = 0;
+    for (const record of starter.records) {
+      if (metadataDuplicate(record)) {
+        duplicates += 1;
+        continue;
+      }
+      if (importMetadataRecord(record)) imported += 1;
+    }
+    const saved = imported ? saveCatalog() : true;
+    if (!saved) throw new Error('Starter metadata is in memory only because browser storage failed. Export a backup immediately.');
+    showToast('Added ' + imported + ' starter metadata record(s)' +
+      (duplicates ? '; skipped ' + duplicates + ' duplicate(s)' : '') +
+      '. No book files were downloaded and all rights remain unknown.');
+  } catch (error) {
+    showToast(error.message || 'Could not load starter metadata.', 'error');
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = 'Load starter metadata';
+    }
+    render();
+  }
 }
 
 function renderDiscovery() {
@@ -844,7 +880,7 @@ async function runMetadataSearch(loadMore = false) {
       : result.records;
     discoveryState.nextToken = result.nextToken;
     discoveryState.total = result.total;
-    const providerName = provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : 'Project Gutenberg';
+    const providerName = provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : provider === 'project-gutenberg' ? 'Project Gutenberg' : 'Internet Archive';
     $('#discoveryStatus').textContent = discoveryState.results.length
       ? `Loaded ${discoveryState.results.length} metadata records from ${providerName}. Full-text content was not downloaded.`
       : 'No records matched that search. Try another title, author or subject.';
@@ -1509,8 +1545,12 @@ async function prepareNsiteAssets() {
     ['/styles.css', 'text/css; charset=utf-8'],
     ['/core.js', 'text/javascript; charset=utf-8'],
     ['/blossom.js', 'text/javascript; charset=utf-8'],
+    ['/discovery.js', 'text/javascript; charset=utf-8'],
     ['/app.js', 'text/javascript; charset=utf-8'],
     ['/sw.js', 'text/javascript; charset=utf-8'],
+    ['/favicon.svg', 'image/svg+xml'],
+    ['/brand/okv-mark.svg', 'image/svg+xml'],
+    ['/brand/okv-maskable.svg', 'image/svg+xml'],
   ];
   const assets = await Promise.all(staticPaths.map(async ([path, type]) => {
     const response = await fetch(path, { cache: 'no-store' });
@@ -1519,7 +1559,20 @@ async function prepareNsiteAssets() {
   }));
   const catalog = new Blob([JSON.stringify(catalogSnapshot(), null, 2)], { type: 'application/json' });
   assets.push({ path: '/catalog.json', blob: catalog });
-  const manifest = new Blob([JSON.stringify({ name: 'Open Knowledge Vault', short_name: 'Knowledge Vault', start_url: '/', display: 'standalone', background_color: '#101210', theme_color: '#101210', icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }] }, null, 2)], { type: 'application/manifest+json' });
+  const manifest = new Blob([JSON.stringify({
+    name: 'Open Knowledge Vault',
+    short_name: 'Knowledge Vault',
+    description: 'A decentralized, rights-aware workspace to discover, verify and preserve open knowledge.',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    background_color: '#050807',
+    theme_color: '#080d09',
+    icons: [
+      { src: '/brand/okv-mark.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+      { src: '/brand/okv-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+    ],
+  }, null, 2)], { type: 'application/manifest+json' });
   assets.push({ path: '/manifest.webmanifest', blob: manifest });
   const iconResponse = await fetch('/favicon.svg', { cache: 'no-store' });
   if (iconResponse.ok) assets.push({ path: '/favicon.svg', blob: await iconResponse.blob() });
@@ -1595,6 +1648,7 @@ function wireEvents() {
   });
   $('#discoveryMore').addEventListener('click', () => runMetadataSearch(true));
   $('#discoveryImportPage').addEventListener('click', importMetadataPage);
+  $('#emptyStarterImport')?.addEventListener('click', importStarterMetadata);
   $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
   $('#accountOpen').addEventListener('click', () => { renderAccountState(); openDialog('accountDialog'); });
   $('#connectNostr').addEventListener('click', connectNostrAccount);
