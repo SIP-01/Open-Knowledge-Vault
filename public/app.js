@@ -865,8 +865,15 @@ function handleSettingsSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const serverValues = splitLines(form.elements.servers.value);
-  const readRelayValues = [...new Set(splitLines(form.elements.readRelays.value).map((relay) => normalizeRelayInput(relay, { secureOnly: true })))];
-  const writeRelayValues = [...new Set(splitLines(form.elements.relays.value).map((relay) => normalizeRelayInput(relay, { secureOnly: true })))];
+  let readRelayValues;
+  let writeRelayValues;
+  try {
+    readRelayValues = [...new Set(splitLines(form.elements.readRelays.value).map((relay) => normalizeRelayInput(relay, { secureOnly: true })))];
+    writeRelayValues = [...new Set(splitLines(form.elements.relays.value).map((relay) => normalizeRelayInput(relay, { secureOnly: true })))];
+  } catch (error) {
+    showToast(error.message || 'Invalid Nostr relay URL.', 'error');
+    return;
+  }
   const siteId = form.elements.siteId.value.trim();
   const siteTitle = safeText(form.elements.siteTitle.value).slice(0, 100);
   const gatewayHost = form.elements.gatewayHost.value.trim().toLowerCase();
@@ -1239,6 +1246,14 @@ function wireEvents() {
   $('#discoveryMore').addEventListener('click', () => runMetadataSearch(true));
   $('#discoveryImportPage').addEventListener('click', importMetadataPage);
   $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
+  $('#accountOpen').addEventListener('click', () => { renderAccountState(); openDialog('accountDialog'); });
+  $('#connectNostr').addEventListener('click', connectNostrAccount);
+  $('#disconnectNostr').addEventListener('click', disconnectNostrAccount);
+  $('#copyNpub').addEventListener('click', copyNpub);
+  $('#addBootstrapRelays').addEventListener('click', addStarterReadRelays);
+  $('#discoverPublicRelays').addEventListener('click', discoverPublicRelays);
+  $('#testConfiguredRelays').addEventListener('click', testConfiguredRelays);
+  $('#relayDirectoryResults').addEventListener('click', handleRelayDirectoryAction);
   $('#discoverBlossomServers').addEventListener('click', discoverBlossomServers);
   $('#discoverNostrRelays').addEventListener('click', discoverNostrRelays);
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
@@ -1292,11 +1307,14 @@ async function init() {
     navigator.serviceWorker.register('/sw.js').catch((error) => console.info('Offline cache was not registered.', error));
   }
   settings = loadSettings();
+  nostrAccount = loadRememberedAccount();
+  accountConnected = false;
   await loadCatalog();
   wireEvents();
   render();
   populateSettingsForm();
-  setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK CONFIGURED' : 'LOCAL WORKSPACE');
+  renderAccountState();
+  setNetworkIndicator(settings.servers.length && settings.relays.length ? 'NETWORK · ' + settings.readRelays.length + ' READ / ' + settings.relays.length + ' WRITE' : 'LOCAL WORKSPACE');
 }
 
 init().catch((error) => {
