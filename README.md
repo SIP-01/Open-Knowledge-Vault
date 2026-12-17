@@ -40,7 +40,7 @@ Static website
 
 The published Nsite is a static application and public catalogue snapshot. It is not a shared live database. Each browser has its own working catalogue; publishing creates a public versioned snapshot. Binary payloads are stored separately on Blossom. The project should remain usable with independent relays, independent Blossom operators and any compatible static host.
 
-See [architecture](docs/architecture.md), [data sources and rights](docs/data-sources.md), [Nsite publication](docs/nsite-publishing.md), [Blossom compatibility](docs/blossom-compatibility.md) and the [recovery runbook](docs/recovery-runbook.md).
+See [architecture](docs/architecture.md), [ecosystem integration](docs/ecosystem-integration.md), [data sources and rights](docs/data-sources.md), [Nsite publication](docs/nsite-publishing.md), [Blossom compatibility](docs/blossom-compatibility.md) and the [recovery runbook](docs/recovery-runbook.md).
 
 ## Anna's Archive references
 
