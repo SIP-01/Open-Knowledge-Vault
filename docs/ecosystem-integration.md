@@ -60,7 +60,7 @@ The companion routes below are present on their feature branches but are **not p
 ## Implementation status and remaining gates
 
 - [x] Define OKV Catalog Export v1 as a draft contract, with a JSON Schema and metadata-only fixture.
-- [ ] Add automated schema/conformance tests and fixture reuse across the four repositories.
+- [x] Add focused Node 20/22 regression tests for the OKV schema contract and metadata-only fixture; final CI passed. Shared fixture reuse across companion repositories remains open.
 - [ ] Implement a read-only Dsearch Nsite/catalogue discovery adapter that preserves source, signer, hash and rights provenance.
 - [ ] Add independent read-only Nsite gateway and Blossom checks to the SIP dashboard, showing target, last-checked time, method and evidence.
 - [ ] Add a reviewed Orbstr capability profile for Vault service discovery; keep privileged actions disabled by default.
