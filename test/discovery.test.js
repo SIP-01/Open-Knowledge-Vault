@@ -131,7 +131,7 @@ test('Gutendex search paginates only within the trusted Gutendex host', async ()
       assert.equal(String(url).startsWith('https://gutendex.com/'), true);
       throw new Error('test guard reached');
     },
-  }), /only supports paginated links from gutendex/i);
+  }), /pagination only supports links from gutendex/i);
 });
 
 test('search metadata rejects unknown providers and short queries', async () => {
