@@ -1,0 +1,557 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/SIP-01/Open-Knowledge-Vault/blob/main/schemas/okv-catalog-v1.schema.json",
+  "title": "Open Knowledge Vault Catalog Export v1",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "format",
+    "generated_at",
+    "works",
+    "editions",
+    "assets",
+    "collections"
+  ],
+  "properties": {
+    "format": {
+      "const": "okv-catalog/1"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "publisher_pubkey": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nsite": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "d",
+        "catalog_path"
+      ],
+      "properties": {
+        "d": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,13}$"
+        },
+        "catalog_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_event_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "snapshot_event_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "works": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/work"
+      }
+    },
+    "editions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edition"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "collections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/collection"
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "scheme",
+        "value"
+      ],
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uri": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "kind",
+        "uri"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uri": {
+          "type": "string",
+          "format": "uri"
+        },
+        "label": {
+          "type": "string"
+        },
+        "accessed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_id": {
+          "type": "string"
+        }
+      }
+    },
+    "work": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "title",
+        "contributors",
+        "identifiers",
+        "sources"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "contributors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "language": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          }
+        },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      }
+    },
+    "edition": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "work_id",
+        "publisher",
+        "identifiers",
+        "sources"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "work_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "edition_statement": {
+          "type": "string"
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "publication_date": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      }
+    },
+    "rights": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "status",
+        "basis",
+        "distribution_allowed",
+        "territories",
+        "evidence"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "unknown",
+            "assessed",
+            "restricted"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "unknown",
+            "public-domain",
+            "cc0",
+            "cc-by-4.0",
+            "cc-by-sa-4.0",
+            "cc-by-nc-4.0",
+            "cc-by-nd-4.0",
+            "permission",
+            "own-work",
+            "other"
+          ]
+        },
+        "distribution_allowed": {
+          "type": "boolean"
+        },
+        "territories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "attestation": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": [
+            "attester_pubkey",
+            "attested_at",
+            "asset_sha256",
+            "statement"
+          ],
+          "properties": {
+            "attester_pubkey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "attested_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "asset_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "statement": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "unknown",
+                  "restricted"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "distribution_allowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "basis": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "distribution_allowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "distribution_allowed": {
+                "const": true
+              }
+            },
+            "required": [
+              "distribution_allowed"
+            ]
+          },
+          "then": {
+            "required": [
+              "attestation"
+            ],
+            "properties": {
+              "status": {
+                "const": "assessed"
+              },
+              "evidence": {
+                "minItems": 1
+              },
+              "basis": {
+                "not": {
+                  "const": "unknown"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "file_event": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "kind",
+        "event_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": 1063
+        },
+        "event_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "relay_hints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      }
+    },
+    "replica": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "endpoint",
+        "status"
+      ],
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "format": "uri"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "not-checked",
+            "verified",
+            "failed",
+            "unavailable"
+          ]
+        },
+        "last_checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "method": {
+          "enum": [
+            "GET_SHA256"
+          ]
+        },
+        "observed_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "last_checked_at",
+              "method",
+              "observed_sha256"
+            ]
+          }
+        }
+      ]
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "edition_id",
+        "sha256",
+        "media_type",
+        "size_bytes",
+        "rights",
+        "sources",
+        "replicas"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "edition_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "media_type": {
+          "type": "string",
+          "pattern": "^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "file_name": {
+          "type": "string"
+        },
+        "rights": {
+          "$ref": "#/$defs/rights"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "file_event": {
+          "$ref": "#/$defs/file_event"
+        },
+        "replicas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/replica"
+          }
+        }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "title",
+        "work_ids",
+        "edition_ids",
+        "asset_ids"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "work_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "edition_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asset_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
