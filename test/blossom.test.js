@@ -229,6 +229,7 @@ test('NIP-55 request builder encodes signer payload and HTTPS callback safely', 
     type: 'sign_event',
     payload: JSON.stringify(event),
     callbackUrl,
+    currentUser: 'a'.repeat(64),
     returnType: 'event',
     compressionType: 'none',
   });
@@ -236,10 +237,12 @@ test('NIP-55 request builder encodes signer payload and HTTPS callback safely', 
   const query = new URLSearchParams(uri.slice(uri.indexOf('?') + 1));
   assert.equal(query.get('type'), 'sign_event');
   assert.equal(query.get('callbackUrl'), callbackUrl);
+  assert.equal(query.get('current_user'), 'a'.repeat(64));
   assert.equal(query.get('returnType'), 'event');
   assert.equal(decodeURIComponent(uri.slice('nostrsigner:'.length, uri.indexOf('?'))), JSON.stringify(event));
   assert.throws(() => buildNip55RequestUri({ type: 'get_public_key', callbackUrl: 'http://localhost/callback' }), /HTTPS callback/i);
   assert.throws(() => buildNip55RequestUri({ type: 'sign_event', callbackUrl, payload: '' }), /requires a serialized event/i);
+  assert.throws(() => buildNip55RequestUri({ type: 'sign_event', callbackUrl, payload: '{}', currentUser: 'bad' }), /current_user/i);
 });
 
 test('NIP-11 fetch maps the relay WebSocket URL to HTTPS and returns safe display metadata', async () => {
