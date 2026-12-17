@@ -887,7 +887,7 @@ async function runMetadataSearch(loadMore = false) {
     discoveryState.total = result.total;
     const providerName = provider === 'nostr' ? 'Nostr Archive / nostrXiv relays' : provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : provider === 'project-gutenberg' ? 'Project Gutenberg' : provider === 'internet-archive' ? 'Internet Archive' : 'Public metadata';
     const relayWarning = provider === 'nostr' && result.partial
-      ? ` ${result.relaysFailed} relay(s) failed or returned incomplete results; ${result.relaysQueried} responded.`
+      ? ` ${result.relaysFailed} relay(s) failed; ${result.relaysIncomplete} returned incomplete results; ${result.relaysQueried} responded.`
       : '';
     $('#discoveryStatus').textContent = discoveryState.results.length
       ? `Loaded ${discoveryState.results.length} metadata records from ${providerName}.${relayWarning} Full-text content was not downloaded.`
