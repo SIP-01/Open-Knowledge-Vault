@@ -202,7 +202,7 @@ export async function verifyNostrEvent(event) {
       !/^[a-f0-9]{64}$/.test(event.id || '') ||
       !/^[a-f0-9]{128}$/.test(event.sig || '') ||
       !Number.isSafeInteger(event.created_at) || event.created_at < 0 ||
-      !Number.isSafeInteger(event.kind) || event.kind < 0 ||
+      !Number.isSafeInteger(event.kind) || event.kind < 0 || event.kind > 65535 ||
       typeof event.content !== 'string' ||
       !Array.isArray(event.tags) ||
       event.tags.some((tag) => !Array.isArray(tag) || tag.some((value) => typeof value !== 'string'))) return false;
