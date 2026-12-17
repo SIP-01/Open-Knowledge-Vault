@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from '../public/core.js';
-import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay } from '../public/blossom.js';
+import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay } from '../public/blossom.js';
 
 async function signedEvent(unsigned) {
   const event = { ...unsigned, pubkey: 'a'.repeat(64), id: '', sig: 'b'.repeat(128) };
@@ -144,4 +144,77 @@ test('relay publisher resolves only on an OK receipt for the event ID', async ()
 
   const receipt = await publishEventToRelay('wss://relay.example', { id: 'event-2' }, 1000, { WebSocketImpl: AckSocket });
   assert.deepEqual(receipt, { relay: 'wss://relay.example/', accepted: true, message: 'saved' });
+});
+
+
+test('Nsite preflight reports Blossom read access and BUD-13 capability without uploading', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method || 'GET' });
+    if (options.method === 'GET') return new Response(null, { status: 404 });
+    if (options.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: {
+        Allow: 'GET, HEAD, PUT, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, HEAD, PUT, OPTIONS',
+      } });
+    }
+    throw new Error('Preflight must not upload any content.');
+  };
+  const result = await probeBlossomServer('https://blossom.example', { fetchImpl });
+  assert.equal(result.reachable, true);
+  assert.equal(result.bud13, true);
+  assert.deepEqual(calls.map((item) => item.method), ['GET', 'OPTIONS']);
+});
+
+test('Nsite preflight does not claim BUD-02 is verified when BUD-13 is not advertised', async () => {
+  const fetchImpl = async (_url, options = {}) => {
+    if (options.method === 'GET') return new Response(null, { status: 404 });
+    return new Response(null, { status: 204, headers: {
+      Allow: 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    } });
+  };
+  const result = await probeBlossomServer('https://blossom.example', { fetchImpl });
+  assert.equal(result.reachable, true);
+  assert.equal(result.bud13, false);
+  assert.match(result.uploadPlan, /BUD-02.*tested during the first upload/i);
+});
+
+test('Nsite preflight verifies a Nostr relay WebSocket handshake without publishing an event', async () => {
+  class OpenSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => this.emit('open', {}));
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    close() {}
+  }
+  const result = await probeNostrRelay('wss://relay.example', { WebSocketImpl: OpenSocket });
+  assert.deepEqual(result, { relay: 'wss://relay.example/', connected: true });
+});
+
+test('Nsite relay preflight reports a connection that closes before opening', async () => {
+  class ClosedSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => this.emit('close', {}));
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) {
+      for (const handler of this.listeners.get(type) || []) handler(payload);
+    }
+    close() {}
+  }
+  await assert.rejects(() => probeNostrRelay('wss://relay.example', { WebSocketImpl: ClosedSocket }), /closed before the connection was established/i);
 });
