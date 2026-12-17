@@ -10,8 +10,8 @@ Open Knowledge Vault is an independent, rights-aware preservation workspace for 
 
 ## What is in the first release
 
-- **Catalogue:** searchable bibliographic records, author/year/identifier fields, source and rights-evidence links, notes, JSON import/export and metadata editing.
-- **Federated discovery:** live metadata search across OpenAlex, Crossref and Project Gutenberg, with cursor/page navigation, duplicate detection and page-level metadata import. Abstracts and full-text payloads are intentionally excluded.
+- **Catalogue:** searchable bibliographic records, author/year/identifier fields, source and rights-evidence links, notes, JSON import/export and metadata editing. A fresh install starts with five Project Gutenberg catalogue examples; all are metadata-only and rights-unknown.
+- **Federated discovery:** live metadata search across OpenAlex, Crossref, Project Gutenberg and Internet Archive, with cursor/page navigation, duplicate detection and page-level metadata import. Abstracts, file payloads and download URLs are intentionally excluded.
 - **Rights gates:** unknown rights are metadata-only. File attachments and replication require a recognized rights basis and an explicit attestation for the exact file.
 - **Local-first storage:** catalogue metadata stays in the browser; original file bytes are held in IndexedDB. No central account or database is required.
 - **Integrity:** SHA-256 fingerprints for every attached file. Uploads are read back and hashed before a replica is counted.
@@ -19,7 +19,7 @@ Open Knowledge Vault is an independent, rights-aware preservation workspace for 
 - **Blossom compatibility:** BUD-13 support is discovered with `OPTIONS` first. The client falls back to BUD-02 `PUT /upload` when path-based upload is not advertised. Both paths use scoped, short-lived BUD-11 authorization.
 - **Nostr identity and publication:** connect a NIP-07 browser signer or an Android NIP-55 signer such as Amber. The Vault stores only the public key and `npub`; key generation and private-key storage remain inside the signer. NIP-5A publication creates a named-site manifest (kind `35128`) plus an immutable snapshot (kind `5128`).
 - **Nsite addressing:** canonical base36 named-site URLs are generated from the signing pubkey, `d` identifier and configurable gateway hostname.
-- **Static and offline:** Vercel-compatible static output and a service-worker shell cache for offline access to already cached application assets.
+- **Static and offline:** Vercel-compatible static output and a service-worker shell cache for offline access to already cached application assets. Nsite publication includes the discovery module and brand SVGs.
 
 ## Architecture
 
@@ -41,6 +41,17 @@ Static website
 The published Nsite is a static application and public catalogue snapshot. It is not a shared live database. Each browser has its own working catalogue; publishing creates a public versioned snapshot. Binary payloads are stored separately on Blossom. The project should remain usable with independent relays, independent Blossom operators and any compatible static host.
 
 See [architecture](docs/architecture.md), [data sources and rights](docs/data-sources.md), [Nsite publication](docs/nsite-publishing.md), [Blossom compatibility](docs/blossom-compatibility.md) and the [recovery runbook](docs/recovery-runbook.md).
+
+## Anna's Archive references
+
+The application shows the three domains last listed by Anna's Archive—annas-archive.gl, annas-archive.pk and annas-archive.gd—as historical external references only. On 17 December 2026, each returned HTTP 200 but served a farewell notice rather than the catalogue. The notice says the operators are locked out of their servers and cannot continue operations; it also warns that future claims should be authenticated by a PGP-signed official message. The Vault does not scrape the site, ingest its database, fetch book files, follow third-party file mirrors or treat any replacement domain as official.
+
+- [Anna's Archive FAQ](https://annasarchive.io/faq)
+- [Farewell notice on the last-listed .gl domain](https://annas-archive.gl/)
+- [Independent status monitor (Open SLUM 2)](https://open-slum.pages.dev/)
+- [Coverage of the shutdown report](https://torrentfreak.com/annas-archive-shuts-down-following-apparent-enforcement-action/)
+
+The Vault's alternative discovery providers return bibliographic metadata only. A matching catalogue entry is not a right to copy the underlying work.
 
 ## Run locally
 
