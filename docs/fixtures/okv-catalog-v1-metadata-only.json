@@ -1,0 +1,43 @@
+{
+  "format": "okv-catalog/1",
+  "generated_at": "2026-12-17T00:00:00Z",
+  "publisher_pubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "works": [
+    {
+      "id": "work:fixture-001",
+      "title": "Example Work for OKV Interoperability",
+      "contributors": [
+        "Example Author"
+      ],
+      "language": [
+        "en"
+      ],
+      "identifiers": [
+        {
+          "scheme": "local-fixture",
+          "value": "fixture-001"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "fixture",
+          "uri": "https://example.invalid/fixture-record",
+          "label": "Synthetic metadata-only conformance record",
+          "accessed_at": "2026-12-17T00:00:00Z"
+        }
+      ]
+    }
+  ],
+  "editions": [
+    {
+      "id": "edition:fixture-001",
+      "work_id": "work:fixture-001",
+      "edition_statement": "Synthetic metadata-only fixture; no publication is asserted.",
+      "publisher": "OKV test fixture",
+      "identifiers": [],
+      "sources": []
+    }
+  ],
+  "assets": [],
+  "collections": []
+}
