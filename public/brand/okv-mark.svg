@@ -18,6 +18,20 @@
   <circle cx="256" cy="256" r="238" fill="url(#core)" stroke="url(#gold)" stroke-width="14"/>
   <circle cx="256" cy="256" r="222" fill="none" stroke="url(#lime)" stroke-width="4" opacity=".92"/>
   <circle cx="256" cy="256" r="204" fill="none" stroke="#f1c96a" stroke-width="1.5" opacity=".6"/>
+  <g transform="translate(0 0)" filter="url(#glow)">
+    <path d="M256 8V107" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/>
+    <path d="M261 18C294 8 326 15 360 7L357 71C325 81 293 62 261 78Z" fill="#050807" stroke="url(#gold)" stroke-width="3.5" stroke-linejoin="round"/>
+    <g fill="#0c140e" stroke="url(#gold)" stroke-width="2.8" stroke-linejoin="round">
+      <path d="M287 31Q302 24 318 34V55Q302 47 287 54Z"/>
+      <path d="M318 34Q334 24 349 31V54Q334 47 318 55Z"/>
+    </g>
+    <path d="M291 64L347 77M291 77L347 64" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+    <g fill="url(#gold)">
+      <circle cx="287" cy="63" r="4"/><circle cx="351" cy="78" r="4"/>
+      <circle cx="287" cy="78" r="4"/><circle cx="351" cy="63" r="4"/>
+    </g>
+  </g>
+
   <g stroke="url(#gold)" stroke-width="9" stroke-linejoin="round">
     <path d="M75 143 149 91 169 111 156 382 82 348Q66 342 66 324V166Q66 151 75 143Z" fill="#111a13"/>
     <path d="m437 143-74-52-20 20 13 271 74-34q16-6 16-24V166q0-15-9-23Z" fill="#111a13"/>
