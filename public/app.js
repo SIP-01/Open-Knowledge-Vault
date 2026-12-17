@@ -1,5 +1,5 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers } from './blossom.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -773,6 +773,50 @@ async function discoverBlossomServers() {
   }
 }
 
+async function discoverNostrRelays() {
+  const button = $('#discoverNostrRelays');
+  const status = $('#relayDiscoveryStatus');
+  const form = $('#settingsForm');
+  const bootstrapRelays = [...new Set(splitLines(form.elements.relays.value))];
+  if (!bootstrapRelays.length) {
+    status.textContent = 'Add one bootstrap relay first; NIP-65 discovery queries it.';
+    showToast('Add a Nostr bootstrap relay before discovering your NIP-65 relay list.', 'error');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Reading kind-10002…';
+  status.textContent = 'Checking your own NIP-65 relay-list event on the configured bootstrap relays…';
+  try {
+    const signer = getNostrExtension();
+    if (typeof signer.getPublicKey !== 'function') throw new Error('Your NIP-07 signer does not expose getPublicKey().');
+    const pubkey = await signer.getPublicKey();
+    if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
+    const results = await Promise.allSettled(bootstrapRelays.map((relay) => fetchUserWriteRelays(relay, pubkey)));
+    const discovered = [...new Set(results
+      .filter((result) => result.status === 'fulfilled')
+      .flatMap((result) => result.value))];
+    const failures = results.filter((result) => result.status === 'rejected').length;
+    if (!discovered.length) {
+      status.textContent = failures === bootstrapRelays.length
+        ? 'No readable NIP-65 relay list found. Check bootstrap relay connectivity and event availability.'
+        : 'No kind-10002 write relay list was found for this pubkey on the configured bootstrap relays.';
+      showToast('No NIP-65 write relays were discovered. You can still add relay URLs manually.', 'error');
+      return;
+    }
+    const current = splitLines(form.elements.relays.value);
+    const merged = [...new Set([...current, ...discovered])];
+    form.elements.relays.value = merged.join('\n');
+    status.textContent = `Found ${discovered.length} write-capable relay suggestion(s). ${failures ? failures + ' bootstrap relay(s) could not be queried. ' : ''}Review the list, run the pre-flight checks and save it yourself. Event signatures are not cryptographically verified by this client.`;
+    showToast(`Added ${discovered.length} NIP-65 relay suggestion(s) to the editable field. Nothing was saved or published.`);
+  } catch (error) {
+    status.textContent = error.message || 'NIP-65 relay discovery failed.';
+    showToast(status.textContent, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Discover my NIP-65 relays ↗';
+  }
+}
+
 async function runNsiteSetupChecks() {
   const button = $('#checkNsiteSetup');
   button.disabled = true;
@@ -936,6 +980,7 @@ function wireEvents() {
   $('#discoveryImportPage').addEventListener('click', importMetadataPage);
   $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
   $('#discoverBlossomServers').addEventListener('click', discoverBlossomServers);
+  $('#discoverNostrRelays').addEventListener('click', discoverNostrRelays);
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
   $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
   $('#recordForm').addEventListener('submit', handleRecordSubmit);
