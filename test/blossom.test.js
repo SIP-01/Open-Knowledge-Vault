@@ -1,14 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from '../public/core.js';
+import { schnorr } from '@noble/curves/secp256k1';
 import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays, fetchUserNip65RelayList, discoverNip66Relays, fetchNip11Info, buildNip55RequestUri } from '../public/blossom.js';
 
-async function signedEvent(unsigned) {
-  const event = { ...unsigned, pubkey: 'a'.repeat(64), id: '', sig: 'b'.repeat(128) };
+function testSecretKey(index = 3) {
+  const key = new Uint8Array(32);
+  key[31] = index;
+  return key;
+}
+
+function testPubkey(index = 3) {
+  return Buffer.from(schnorr.getPublicKey(testSecretKey(index))).toString('hex');
+}
+
+async function makeSignedEvent(unsigned, keyIndex = 3) {
+  const pubkey = testPubkey(keyIndex);
+  const event = { ...unsigned, pubkey };
   event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([
     0, event.pubkey, event.created_at, event.kind, event.tags, event.content,
   ])));
+  event.sig = Buffer.from(schnorr.sign(Buffer.from(event.id, 'hex'), testSecretKey(keyIndex))).toString('hex');
   return event;
+}
+
+async function signedEvent(unsigned) {
+  return makeSignedEvent(unsigned, 3);
 }
 
 const signer = { signEvent: signedEvent };
@@ -273,17 +290,13 @@ test('NIP-11 fetch maps the relay WebSocket URL to HTTPS and returns safe displa
   assert.equal(info.source, 'self-reported NIP-11');
 });
 
-async function makeBuds03Event(pubkey, tags, createdAt = 2_000_000_000) {
-  const event = { kind: 10063, pubkey, created_at: createdAt, content: '', tags, id: '', sig: 'b'.repeat(128) };
-  event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([
-    0, event.pubkey, event.created_at, event.kind, event.tags, event.content,
-  ])));
-  return event;
+async function makeBuds03Event(keyIndex, tags, createdAt = 2_000_000_000) {
+  return makeSignedEvent({ kind: 10063, created_at: createdAt, content: '', tags }, keyIndex);
 }
 
 test('BUD-03 discovery returns only canonical HTTPS server origins from the signer pubkey event', async () => {
-  const pubkey = 'a'.repeat(64);
-  const event = await makeBuds03Event(pubkey, [
+  const pubkey = testPubkey(1);
+  const event = await makeBuds03Event(1, [
     ['server', 'https://blossom-one.example'],
     ['server', 'https://blossom-one.example/'],
     ['server', 'http://insecure.example'],
@@ -318,7 +331,7 @@ test('BUD-03 discovery returns only canonical HTTPS server origins from the sign
 
 test('BUD-03 discovery ignores events not authored by the requested pubkey', async () => {
   const pubkey = 'a'.repeat(64);
-  const event = await makeBuds03Event('c'.repeat(64), [['server', 'https://other.example']]);
+  const event = await makeBuds03Event(2, [['server', 'https://other.example']]);
 
   class OtherAuthorSocket {
     constructor() {
@@ -347,7 +360,7 @@ test('BUD-03 discovery ignores events not authored by the requested pubkey', asy
 
 test('BUD-03 discovery rejects an event whose id does not match its signed fields', async () => {
   const pubkey = 'a'.repeat(64);
-  const event = await makeBuds03Event(pubkey, [['server', 'https://blossom.example']]);
+  const event = await makeBuds03Event(1, [['server', 'https://blossom.example']]);
   event.id = 'f'.repeat(64);
 
   class InvalidEventSocket {
@@ -373,22 +386,18 @@ test('BUD-03 discovery rejects an event whose id does not match its signed field
 
   await assert.rejects(
     () => fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidEventSocket }),
-    /event id does not match/i,
+    /event ID or Schnorr signature is invalid/i,
   );
 });
 
 
-async function makeNip65Event(pubkey, tags, createdAt = 2_000_000_000) {
-  const event = { kind: 10002, pubkey, created_at: createdAt, content: '', tags, id: '', sig: 'b'.repeat(128) };
-  event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([
-    0, event.pubkey, event.created_at, event.kind, event.tags, event.content,
-  ])));
-  return event;
+async function makeNip65Event(keyIndex, tags, createdAt = 2_000_000_000) {
+  return makeSignedEvent({ kind: 10002, created_at: createdAt, content: '', tags }, keyIndex);
 }
 
 test('NIP-65 relay discovery suggests write and unmarked relays but skips read-only or invalid URLs', async () => {
   const pubkey = 'a'.repeat(64);
-  const event = await makeNip65Event(pubkey, [
+  const event = await makeNip65Event(1, [
     ['r', 'wss://write-one.example', 'write'],
     ['r', 'wss://read-only.example', 'read'],
     ['r', 'wss://both.example'],
@@ -489,8 +498,8 @@ test('NIP-65 discovery separates read and write relay roles from both-marker and
 
 test('NIP-65 discovery chooses the newest valid replaceable event from one relay', async () => {
   const pubkey = 'a'.repeat(64);
-  const older = await makeNip65Event(pubkey, [['r', 'wss://old.example', 'write']], 2_000_000_000);
-  const newer = await makeNip65Event(pubkey, [['r', 'wss://new.example', 'write']], 2_000_000_010);
+  const older = await makeNip65Event(1, [['r', 'wss://old.example', 'write']], 2_000_000_000);
+  const newer = await makeNip65Event(1, [['r', 'wss://new.example', 'write']], 2_000_000_010);
   class NewestSocket {
     constructor() {
       this.listeners = new Map();
@@ -516,20 +525,15 @@ test('NIP-65 discovery chooses the newest valid replaceable event from one relay
 });
 
 test('NIP-66 directory discovery returns unique secure relay candidates with monitor metadata', async () => {
-  const monitorA = await makeNip65Event('a'.repeat(64), [], 2_000_000_100);
-  const monitorB = await makeNip65Event('b'.repeat(64), [], 2_000_000_110);
-  const eventA = {
-    ...monitorA, kind: 30166,
+  const eventA = await makeSignedEvent({
+    kind: 30166, created_at: 2_000_000_100,
     content: JSON.stringify({ name: 'Relay One', software: 'strfry', version: '1.0' }),
     tags: [['d', 'wss://relay-one.example'], ['n', 'clearnet'], ['rtt-open', '42'], ['rtt-read', '50'], ['rtt-write', '70'], ['T', 'Public'], ['R', '!payment'], ['N', '65']],
-  };
-  const eventB = {
-    ...monitorB, kind: 30166,
+  }, 1);
+  const eventB = await makeSignedEvent({
+    kind: 30166, created_at: 2_000_000_110, content: '',
     tags: [['d', 'wss://relay-one.example/'], ['n', 'clearnet'], ['rtt-open', '38'], ['N', '65']],
-  };
-  for (const event of [eventA, eventB]) {
-    event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content])));
-  }
+  }, 2);
   class DirectorySocket {
     constructor() {
       this.listeners = new Map();
