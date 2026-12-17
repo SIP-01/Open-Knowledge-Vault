@@ -160,16 +160,9 @@ async function queryRelayEvents(relayValue, subscriptionId, filter, {
 }
 
 async function eventIdMatches(event) {
-  if (!event || !/^[a-f0-9]{64}$/.test(event.id || '') ||
-      !/^[a-f0-9]{64}$/.test(event.pubkey || '') ||
-      !Number.isSafeInteger(event.created_at) ||
-      !Number.isSafeInteger(event.kind) ||
-      !Array.isArray(event.tags) ||
-      typeof event.content !== 'string' ||
-      !/^[a-f0-9]{128}$/.test(event.sig || '')) return false;
-  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
-  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
-  return expectedId === event.id;
+  if (!event || !Number.isSafeInteger(event.created_at) ||
+      event.created_at > Math.floor(Date.now() / 1000) + 300) return false;
+  return verifyNostrEvent(event);
 }
 
 function parseBlossomServerEvent(event, expectedPubkey, sourceRelay = '') {
@@ -289,8 +282,7 @@ export async function discoverNip66Relays(relayValue, {
     let relay;
     try { relay = normalizeRelayUrl(dTag[1], { secureOnly: true }); }
     catch { continue; }
-    const network = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'n')?.[1] || '';
-    if (network && network !== 'clearnet') continue;
+    const network = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'n')?.[1] || 'unknown';
     const numberTag = (name) => {
       const value = Number(event.tags.find((tag) => Array.isArray(tag) && tag[0] === name)?.[1]);
       return Number.isFinite(value) && value >= 0 ? value : null;
@@ -310,6 +302,7 @@ export async function discoverNip66Relays(relayValue, {
       supportedNips: [],
       relayTypes: [],
       requirements: [],
+      networkTypes: [],
       monitorPubkeys: [],
       name: '',
       description: '',
@@ -334,6 +327,7 @@ export async function discoverNip66Relays(relayValue, {
       existing.requirements = event.tags
         .filter((tag) => Array.isArray(tag) && tag[0] === 'R' && typeof tag[1] === 'string')
         .map((tag) => tag[1]);
+      if (!existing.networkTypes.includes(network)) existing.networkTypes.push(network);
       existing.name = typeof nip11.name === 'string' ? nip11.name.slice(0, 100) : existing.name;
       existing.description = typeof nip11.description === 'string' ? nip11.description.slice(0, 500) : existing.description;
       existing.software = typeof nip11.software === 'string' ? nip11.software.slice(0, 200) : existing.software;
