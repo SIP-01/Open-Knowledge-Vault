@@ -311,6 +311,7 @@ export async function discoverNip66Relays(relayValue, {
     };
     if (!existing.monitorPubkeys.includes(event.pubkey)) existing.monitorPubkeys.push(event.pubkey);
     existing.monitorCount = existing.monitorPubkeys.length;
+    if (!existing.networkTypes.includes(network)) existing.networkTypes.push(network);
     if (event.created_at >= existing.lastReportedAt) {
       existing.lastReportedAt = event.created_at;
       existing.rttOpenMs = numberTag('rtt-open');
@@ -327,7 +328,6 @@ export async function discoverNip66Relays(relayValue, {
       existing.requirements = event.tags
         .filter((tag) => Array.isArray(tag) && tag[0] === 'R' && typeof tag[1] === 'string')
         .map((tag) => tag[1]);
-      if (!existing.networkTypes.includes(network)) existing.networkTypes.push(network);
       existing.name = typeof nip11.name === 'string' ? nip11.name.slice(0, 100) : existing.name;
       existing.description = typeof nip11.description === 'string' ? nip11.description.slice(0, 500) : existing.description;
       existing.software = typeof nip11.software === 'string' ? nip11.software.slice(0, 200) : existing.software;
