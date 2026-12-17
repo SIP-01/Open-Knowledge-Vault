@@ -70,6 +70,30 @@ test('normalizes the Paper Relay archive marker without conflating it with NIP-2
   assert.equal(record.distributionAllowed, false);
 });
 
+test('rejects oversized event content before spending time on signature verification', async () => {
+  let verificationCalled = false;
+  await assert.rejects(
+    () => normalizeNostrPublication(publication({ content: 'x'.repeat(16_385) }), {
+      verifyEvent: async () => { verificationCalled = true; return true; },
+    }),
+    /size limit/i,
+  );
+  assert.equal(verificationCalled, false);
+});
+
+test('rejects archive events with excessive tag counts before signature verification', async () => {
+  let verificationCalled = false;
+  await assert.rejects(
+    () => normalizeNostrPublication(publication({
+      tags: Array.from({ length: 129 }, (_, index) => ['x', String(index)]),
+    }), {
+      verifyEvent: async () => { verificationCalled = true; return true; },
+    }),
+    /size limit/i,
+  );
+  assert.equal(verificationCalled, false);
+});
+
 test('rejects generic long-form posts and unmarked addressable events', async () => {
   await assert.rejects(
     () => normalizeNostrPublication(publication({ tags: [['d', 'x'], ['title', 'Not an archive record']] }), { verifyEvent: async () => true }),
