@@ -129,6 +129,26 @@ function readNip55StoredValue(key) {
   catch { return null; }
 }
 
+function sameNip55SigningIntent(previous, next) {
+  if (!previous || !next || previous.kind !== next.kind || previous.content !== next.content ||
+      !Array.isArray(previous.tags) || !Array.isArray(next.tags)) return false;
+  const normalizeTags = (event) => event.kind === 24242
+    ? event.tags.filter((tag) => !(Array.isArray(tag) && tag[0] === 'expiration'))
+    : event.tags;
+  return JSON.stringify(normalizeTags(previous)) === JSON.stringify(normalizeTags(next));
+}
+
+function loadNip55CompletedEvents() {
+  const saved = readNip55StoredValue(NIP55_COMPLETE_KEY);
+  return saved && Array.isArray(saved.events) ? saved.events : [];
+}
+
+function saveNip55CompletedEvent(entry) {
+  const events = loadNip55CompletedEvents().filter((item) => item.unsigned?.kind !== entry.unsigned?.kind);
+  events.push(entry);
+  sessionStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events }));
+}
+
 function createNip55Provider() {
   return {
     async getPublicKey() {
@@ -138,26 +158,28 @@ function createNip55Provider() {
       return nostrAccount.pubkey;
     },
     async signEvent(unsigned) {
-      const completed = readNip55StoredValue(NIP55_COMPLETE_KEY);
-      if (completed?.event && completed?.state) {
-        const pending = readNip55StoredValue(NIP55_PENDING_KEY);
-        const sameRequest = pending?.action === 'sign_event' &&
-          pending.state === completed.state &&
-          JSON.stringify(pending.unsigned) === JSON.stringify(unsigned);
-        if (sameRequest) {
-          const signed = await verifyNip55SignedEvent(completed.event, unsigned);
-          sessionStorage.removeItem(NIP55_COMPLETE_KEY);
-          sessionStorage.removeItem(NIP55_PENDING_KEY);
-          return signed;
+      const completed = loadNip55CompletedEvents();
+      const cached = completed.find((entry) => sameNip55SigningIntent(entry.unsigned, unsigned));
+      if (cached) {
+        const signed = await verifyNip55SignedEvent(cached.event, cached.unsigned);
+        if (unsigned.kind === 24242) {
+          const expiration = Number(cached.event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'expiration')?.[1] || 0);
+          if (!Number.isSafeInteger(expiration) || expiration <= Math.floor(Date.now() / 1000) + 15) {
+            throw new Error('The saved Amber upload authorization has expired. Retry the upload to request a fresh approval.');
+          }
         }
+        return signed;
       }
 
       const existing = readNip55StoredValue(NIP55_PENDING_KEY);
       if (existing?.action === 'sign_event') {
-        if (JSON.stringify(existing.unsigned) !== JSON.stringify(unsigned)) {
-          throw new Error('An earlier Amber signing request is still pending. Return to this page and resume that request first.');
+        if (Date.now() - Number(existing.createdAt || 0) > 10 * 60 * 1000) {
+          sessionStorage.removeItem(NIP55_PENDING_KEY);
+        } else if (sameNip55SigningIntent(existing.unsigned, unsigned)) {
+          throw new Error('Amber signing request is pending. Approve it in Amber, return to this page, then press the action again to continue.');
+        } else {
+          throw new Error('Another Amber signing request is still pending. Approve or reject it before starting a different action.');
         }
-        throw new Error('Amber signing request is pending. Approve it in Amber, return to this page, then press the action again to continue.');
       }
 
       const state = crypto.randomUUID();
@@ -168,7 +190,6 @@ function createNip55Provider() {
           unsigned,
           createdAt: Date.now(),
         }));
-        sessionStorage.removeItem(NIP55_COMPLETE_KEY);
       } catch {
         throw new Error('Session storage is unavailable; the Android signing return flow cannot be secured.');
       }
@@ -237,7 +258,7 @@ async function processNip55Callback() {
     }
     try {
       await verifyNip55SignedEvent(event, pending.unsigned);
-      sessionStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ state, event }));
+      saveNip55CompletedEvent({ state, unsigned: pending.unsigned, event, createdAt: Date.now() });
       history.replaceState(null, '', location.pathname + location.hash);
       showToast('Amber approved the signing request. Return to the action and press it again to continue.');
     } catch (error) {
@@ -289,7 +310,7 @@ function connectAmberAccount() {
   try {
     if (!/Android/i.test(navigator.userAgent)) {
       setText('#accountInlineStatus', 'Amber NIP-55 is designed for Android. Use a NIP-07 browser extension here, or open this PWA on Android.');
-      showToast('Amber's NIP-55 handoff is available on Android.', 'error');
+      showToast("Amber NIP-55 handoff is available on Android.", "error");
       return;
     }
     beginNip55PublicKeyRequest();
@@ -1059,9 +1080,9 @@ async function handleRecordAction(event) {
 
 function populateSettingsForm() {
   const form = $('#settingsForm');
-  form.elements.servers.value = settings.servers.join('\\n');
-  form.elements.readRelays.value = settings.readRelays.join('\\n');
-  form.elements.relays.value = settings.relays.join('\\n');
+  form.elements.servers.value = settings.servers.join('\n');
+  form.elements.readRelays.value = settings.readRelays.join('\n');
+  form.elements.relays.value = settings.relays.join('\n');
   form.elements.siteId.value = settings.siteId;
   form.elements.siteTitle.value = settings.siteTitle;
   form.elements.gatewayHost.value = settings.gatewayHost || 'nsite.lol';
