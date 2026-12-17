@@ -806,7 +806,7 @@ function renderDiscovery() {
     const title = document.createElement('h3');
     title.textContent = result.title;
     const meta = document.createElement('p');
-    meta.textContent = `${result.authors?.slice(0, 4).join(', ') || 'Author not indexed'}${result.year ? ` · ${result.year}` : ''}${result.identifier ? ` · ${result.identifier}` : ''}`;
+    meta.textContent = `${result.authors?.slice(0, 4).join(', ') || 'Author not indexed'}${result.year ? ` · ${result.year}` : ''}${result.venue ? ` · ${result.venue}` : ''}${result.identifier ? ` · ${result.identifier}` : ''}`;
     const source = document.createElement('p');
     source.className = 'discovery-source';
     source.textContent = `${sourceLabel(result.sourceProvider)} · METADATA ONLY`;
