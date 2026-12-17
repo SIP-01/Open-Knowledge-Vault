@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-knowledge-vault-shell-v4';
+const CACHE_NAME = 'open-knowledge-vault-shell-v5';
 const SHELL = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const SHELL = [
   '/core.js',
   '/blossom.js',
   '/app.js',
+  '/discovery.js',
   '/catalog.json',
   '/favicon.svg',
   '/manifest.webmanifest',
