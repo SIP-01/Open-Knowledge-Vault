@@ -690,3 +690,45 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
   .hero h1 { font-size: clamp(56px, 4.7vw, 65px); }
   .source-catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+
+/* Compact desktop workflow — reduce panel height without shrinking essential copy. */
+@media (min-width: 1101px) {
+  .hero {
+    padding-top: 42px;
+    padding-bottom: 42px;
+    grid-template-columns: minmax(0, 1fr) minmax(440px, 460px);
+    gap: clamp(24px, 2.8vw, 40px);
+  }
+  .workflow-panel { padding: 17px; }
+  .workflow-panel-head { padding-bottom: 11px; }
+  .workflow-panel-head strong { font-size: 15px; }
+  .workflow-step {
+    min-height: 82px;
+    padding: 10px 9px;
+    grid-template-columns: 25px minmax(0, 1fr) 10px;
+    gap: 7px;
+  }
+  .workflow-number { width: 24px; height: 24px; font-size: 10px; }
+  .workflow-copy { gap: 3px; }
+  .workflow-copy strong { font-size: 12.5px; line-height: 1.35; }
+  .workflow-copy small { font-size: 10.5px; line-height: 1.4; }
+  .workflow-arrow { font-size: 11px; }
+  .workflow-note { margin: 0 2px; font-size: 10.5px; line-height: 1.45; }
+}
+
+@media (min-width: 1101px) {
+  .workflow-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 10px;
+  }
+  .workflow-panel-head,
+  .workflow-note { grid-column: 1 / -1; }
+  .workflow-step {
+    align-items: start;
+    border: 1px solid rgba(207,222,174,.13);
+    border-radius: 9px;
+    background: rgba(10,14,9,.32);
+  }
+}
