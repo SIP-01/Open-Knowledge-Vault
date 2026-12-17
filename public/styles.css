@@ -302,72 +302,72 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
 @media (min-width: 941px) {
   body { font-size: 16px; }
   .brand-copy strong { font-size: 14px; }
-  .brand-copy small { font-size: 10px; }
-  .primary-nav a { font-size: 12px; }
-  .network-indicator { font-size: 11px; }
+  .brand-copy small { font-size: 12px; }
+  .primary-nav a { font-size: 14px; }
+  .network-indicator { font-size: 12px; }
   .eyebrow { font-size: 12px; }
   .hero-intro { font-size: 17px; line-height: 1.72; }
   .button { font-size: 14px; padding: 13px 19px; }
   .button-small { font-size: 13px; padding: 10px 14px; }
-  .workflow-kicker { font-size: 10px; }
+  .workflow-kicker { font-size: 12px; }
   .workflow-panel-head strong { font-size: 17px; }
-  .workflow-local { font-size: 9px; }
-  .workflow-copy strong { font-size: 13px; }
-  .workflow-copy small { font-size: 11px; line-height: 1.5; }
-  .workflow-note { font-size: 11px; }
-  .metric-label { font-size: 11px; }
-  .metric>small { font-size: 12px; }
+  .workflow-local { font-size: 12px; }
+  .workflow-copy strong { font-size: 14px; }
+  .workflow-copy small { font-size: 12px; line-height: 1.55; }
+  .workflow-note { font-size: 12px; }
+  .metric-label { font-size: 12px; }
+  .metric>small { font-size: 13px; }
   .section-heading h2, .dialog-head h2 { font-size: 33px; }
-  .sort-note { font-size: 10px; }
+  .sort-note { font-size: 12px; }
   .search-box input { font-size: 14px; }
   .filter-pill { font-size: 12px; padding: 9px 13px; }
-  .filter-pill span { font-size: 11px; }
+  .filter-pill span { font-size: 12px; }
   .record-title { font-size: 17px; line-height: 1.4; }
   .record-subtitle { font-size: 12px; line-height: 1.6; }
-  .record-meta small { font-size: 10px; }
-  .record-meta strong { font-size: 12px; }
-  .tag { font-size: 10px; padding: 5px 7px; }
+  .record-meta small { font-size: 12px; }
+  .record-meta strong { font-size: 13px; }
+  .tag { font-size: 12px; padding: 6px 8px; }
   .mini-action { width: 38px; height: 38px; font-size: 15px; }
   .empty-state h3 { font-size: 21px; }
   .empty-state p { font-size: 14px; line-height: 1.7; }
-  .principle-number { font-size: 11px; }
+  .principle-number { font-size: 12px; }
   .principle h3 { font-size: 18px; }
   .principle p { font-size: 14px; line-height: 1.7; }
-  .footer { font-size: 10px; line-height: 1.6; }
-  .discovery-provider>span { font-size: 10px; }
+  .footer { font-size: 12px; line-height: 1.65; }
+  .discovery-provider>span { font-size: 12px; }
   .discovery-provider select, .discovery-query input { font-size: 14px; }
-  .discovery-info { font-size: 11px; line-height: 1.6; }
-  .discovery-copy h3 { font-size: 16px; line-height: 1.45; }
-  .discovery-copy>p { font-size: 12px; line-height: 1.6; }
-  .discovery-copy .discovery-source { font-size: 10px; }
-  .discovery-legal { font-size: 12px; line-height: 1.7; }
-  .field { font-size: 12px; }
-  .field small { font-size: 11px; line-height: 1.55; }
-  .field input, .field select, .field textarea { font-size: 14px; }
-  .dialog-intro { font-size: 13px; line-height: 1.7; }
-  .dialog-foot p { font-size: 12px; }
+  .discovery-info { font-size: 12px; line-height: 1.65; }
+  .discovery-copy h3 { font-size: 17px; line-height: 1.45; }
+  .discovery-copy>p { font-size: 14px; line-height: 1.65; }
+  .discovery-copy .discovery-source { font-size: 12px; }
+  .discovery-legal { font-size: 13px; line-height: 1.7; }
+  .field { font-size: 13px; }
+  .field small { font-size: 12px; line-height: 1.6; }
+  .field input, .field select, .field textarea { font-size: 15px; }
+  .dialog-intro { font-size: 14px; line-height: 1.7; }
+  .dialog-foot p { font-size: 13px; }
   .publish-steps strong { font-size: 14px; }
-  .publish-steps small, .security-note p { font-size: 12px; line-height: 1.65; }
-  .security-note strong { font-size: 11px; }
-  .setup-description { font-size: 12px; line-height: 1.7; }
-  .setup-row strong { font-size: 12px; }
-  .setup-row small { font-size: 11px; line-height: 1.55; }
-  .setup-status { font-size: 10px; }
-  .setup-mark { font-size: 11px; }
+  .publish-steps small, .security-note p { font-size: 13px; line-height: 1.7; }
+  .security-note strong { font-size: 12px; }
+  .setup-description { font-size: 13px; line-height: 1.7; }
+  .setup-row strong { font-size: 13px; }
+  .setup-row small { font-size: 12px; line-height: 1.6; }
+  .setup-status { font-size: 12px; }
+  .setup-mark { font-size: 12px; }
   .relay-setup-heading h3 { font-size: 18px; }
-  .relay-role-badge { font-size: 10px; }
-  .relay-help { font-size: 12px; line-height: 1.7; }
-  .relay-inline-status { font-size: 11px; line-height: 1.65; }
-  .relay-directory-copy strong { font-size: 12px; }
-  .relay-directory-copy small { font-size: 11px; line-height: 1.55; }
-  .relay-live-state { font-size: 10px; }
-  .relay-directory-actions .button { font-size: 12px; }
+  .relay-role-badge { font-size: 12px; }
+  .relay-help { font-size: 13px; line-height: 1.7; }
+  .relay-inline-status { font-size: 12px; line-height: 1.7; }
+  .relay-directory-copy strong { font-size: 13px; }
+  .relay-directory-copy small { font-size: 12px; line-height: 1.6; }
+  .relay-live-state { font-size: 12px; }
+  .relay-directory-actions .button { font-size: 13px; }
   .account-security-note strong, .account-status-panel strong { font-size: 13px; }
   .account-security-note p, .account-status-panel small { font-size: 12px; line-height: 1.65; }
-  .account-footnote, .account-inline-status { font-size: 11px; line-height: 1.6; }
+  .account-footnote, .account-inline-status { font-size: 12px; line-height: 1.65; }
   .account-option strong { font-size: 13px; }
-  .account-option small { font-size: 11px; line-height: 1.55; }
-  .toast { font-size: 13px; line-height: 1.5; }
+  .account-option small { font-size: 12px; line-height: 1.6; }
+  .toast { font-size: 14px; line-height: 1.5; }
 }
 @media (min-width: 941px) and (max-width: 1120px) {
   .shell { padding-inline: clamp(24px, 3.2vw, 42px); }
