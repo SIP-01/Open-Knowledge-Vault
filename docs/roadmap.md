@@ -2,19 +2,17 @@
 
 This roadmap separates a usable single-operator preservation workspace from later network-scale features. No phase should weaken rights checks, provenance or content-integrity verification.
 
-## Release 0.1 — Local preservation workspace
+## Release 0.2 — Rights-aware preservation workspace
 
-- Searchable bibliographic catalogue and rights-status filters.
-- Metadata-only records for unclear rights.
-- Browser-local file storage and SHA-256 fingerprints.
+- Searchable bibliographic catalogue with rights-status filters and metadata-only records.
+- Browser-local catalogue and file storage, SHA-256 fingerprints, and validated JSON import/export.
 - Explicit redistribution attestation before binary attachment or replication.
-- JSON catalogue import/export with untrusted-input validation.
-- Blossom BUD-11 authorization and BUD-13 content-addressed upload.
+- Scoped BUD-11 upload authorization, BUD-13 capability discovery, and BUD-02 fallback.
 - Read-back verification before a replica is recorded.
-- NIP-07 signing and NIP-5A named-site publication.
+- NIP-07 signing and NIP-5A kind-35128 named-site manifest plus kind-5128 immutable snapshot.
 - Static Vercel/Nsite deployment and offline shell cache.
 
-## Release 0.2 — Operator-grade preservation
+## Release 0.3 — Operator-grade preservation
 
 - Scheduled replica audits and stale/missing replica reporting.
 - Restore workflow that downloads a replica and verifies it before local import.
@@ -22,14 +20,14 @@ This roadmap separates a usable single-operator preservation workspace from late
 - Import/export validation reports and duplicate detection by content hash and bibliographic identifiers.
 - Clear storage quotas, provider retention warnings and operator health checks.
 
-## Release 0.3 — Collection interoperability
+## Release 0.4 — Collection interoperability
 
 - WARC/WACZ archive package import/export.
 - NIP-94 file metadata interoperability where appropriate; metadata events must not be confused with payload storage.
 - Torrent metadata export for independently distributed authorized files.
 - Signed collection manifests and collection-level integrity reports.
 
-## Release 0.4 — SIP-01 and Orbstr integration
+## Release 0.5 — SIP-01 and Orbstr integration
 
 - Publish public catalogue and resource landing pages for SIP-01 observation/indexing.
 - Preserve the SIP-01 kind-39697 web-observation contract; do not encode binary payloads, private prompts, credentials or payment state in it.
