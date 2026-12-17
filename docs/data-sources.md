@@ -4,6 +4,21 @@ The discovery panel searches public bibliographic/catalogue APIs. It does not ha
 
 ## Active discovery adapters
 
+### Nostr publication relays
+
+- The Vault can query configured read/discovery relays for NostrXiv kind `30023` records marked `t=nostrxiv` and Paper Relay / Nostr's Archive kind `35359` records marked `t=nostr-archive`.
+- The adapter is read-only and bounded to eight configured relays, at most 100 events per relay and an eight-second timeout by default. It queries recent events only; it is not a full-text search engine, a bulk crawler or a historical pagination service.
+- Each candidate event is checked using OKV's NIP-01 event-ID and BIP-340 signature verifier. Unsupported, unmarked or invalid events are ignored. Addressable versions are deduplicated by kind, pubkey and `d` identifier.
+- The adapter imports only recognized descriptive fields such as title, publisher-supplied authors, DOI, date, venue and subjects. It preserves the original event ID, event kind, pubkey, creation time and addressable coordinate.
+- Event content, abstracts, full-text bodies, download URLs, mirror tags, BUD-10 references, file hashes, Blossom hints and binary bytes are not copied.
+- Nostr signatures authenticate the signing key and event integrity; they do not prove author identity, publication authority, copyright ownership or file redistribution rights.
+- Every imported item remains `license=unknown` and `distributionAllowed=false`. A Nostr publication is a discovery source, not a rights clearance.
+- NostrXiv's kind-30023 marker is documented in its public source. Paper Relay's public project description identifies kind 35359 and the `nostr-archive` marker; its full event-format document was unavailable during this implementation. The kind-35359 tag mapping therefore remains conservative pending confirmation against the upstream `NIP.md`.
+- Failed or incomplete relays do not suppress verified results from other relays; the UI reports partial relay coverage. If all relays fail, the adapter surfaces an error.
+
+See [Nostr publication discovery](nostr-publication-discovery.md) for the query contract, provenance fields and next compatibility checks.
+
+
 ### OpenAlex
 
 - API: `https://api.openalex.org/works`
