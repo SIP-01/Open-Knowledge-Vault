@@ -219,7 +219,7 @@
       <div class="dialog-head"><div><p class="eyebrow">03 / NETWORK CONFIGURATION</p><h2>Storage & relays</h2></div><button class="icon-button" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
       <p class="dialog-intro">Use servers you operate or trust. The app checks BUD-13 support first and automatically falls back to BUD-02. Uploads use short-lived BUD-11 authorization and read-back SHA-256 verification. Browser CORS must permit this site's origin.</p>
       <label class="field field-wide">Blossom storage servers
-        <small>One HTTPS origin per line. These are file-storage servers, not Nostr relays. The first server is your preferred upload destination; independent backups are recommended.</small>
+        <small>One HTTPS origin per line. These are file-storage servers, not Nostr relays. Every listed server is an upload and replication destination. Remove any line to stop using that server; independent operators reduce single-provider risk.</small>
         <textarea name="servers" rows="4" placeholder="https://blossom.nostr.build&#10;https://blossom.oslim.dev"></textarea>
       </label>
       <section class="blossom-onboarding" aria-labelledby="blossomOnboardingTitle">
