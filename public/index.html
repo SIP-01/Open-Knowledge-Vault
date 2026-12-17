@@ -230,9 +230,9 @@
         <p class="blossom-onboarding-intro">Fresh installs include two free/community suggestions. Remove them, reorder them or add your own. A listed server is not trusted until you check it; read checks do not prove write permission, quota or long-term retention.</p>
         <div class="blossom-starter-grid" id="blossomProviderList">
           <article class="blossom-provider-card">
-            <div class="blossom-provider-top"><span class="blossom-provider-tag free">FREE STARTER</span><span class="blossom-provider-operator">nostr.build</span></div>
-            <strong>Nostr.build community Blossom</strong>
-            <p>Free uploads for images, audio and video; provider states a 20 MiB per-file limit and no expiry on the free tier. BUD-11 signer authorization is required.</p>
+            <div class="blossom-provider-top"><span class="blossom-provider-tag free">FREE UPLOADS</span><span class="blossom-provider-operator">nostr.build</span></div>
+            <strong>Nostr.build shared Blossom</strong>
+            <p>Free uploads for images, audio and video, up to 20 MiB per file, with no stated upload-count limit or expiry. BUD-11 signer authorization is still required for uploads.</p>
             <code>https://blossom.nostr.build</code>
             <div class="blossom-provider-actions">
               <button class="button button-outline button-small" type="button" data-blossom-url="https://blossom.nostr.build" data-blossom-name="Nostr.build">Add server</button>
@@ -240,23 +240,13 @@
             </div>
           </article>
           <article class="blossom-provider-card">
-            <div class="blossom-provider-top"><span class="blossom-provider-tag community">COMMUNITY</span><span class="blossom-provider-operator">Lotus</span></div>
-            <strong>Lotus community Blossom</strong>
-            <p>Operator lists free storage, 8 GB per user, up to 100 MB per file and permanent retention. As with any community host, review the operator and test from your browser.</p>
-            <code>https://blossom.oslim.dev</code>
+            <div class="blossom-provider-top"><span class="blossom-provider-tag free">FREE PERSONAL USE</span><span class="blossom-provider-operator">nostrcheck.me</span></div>
+            <strong>Nostrcheck.me Blossom</strong>
+            <p>Open-source Nostr infrastructure with a free personal-use service. Its Blossom endpoint passed a live read check and advertised BUD-13 path uploads. No per-user quota is published on the overview page; check current terms before relying on capacity.</p>
+            <code>https://cdn.nostrcheck.me</code>
             <div class="blossom-provider-actions">
-              <button class="button button-outline button-small" type="button" data-blossom-url="https://blossom.oslim.dev" data-blossom-name="Lotus">Add server</button>
-              <a href="https://blossom.happytavern.co/" target="_blank" rel="noopener noreferrer">Server details ↗</a>
-            </div>
-          </article>
-          <article class="blossom-provider-card">
-            <div class="blossom-provider-top"><span class="blossom-provider-tag free">FREE TIER</span><span class="blossom-provider-operator">Nodana</span></div>
-            <strong>Nodana hosted Blossom</strong>
-            <p>Optional third choice. Free plan lists 500 MB total storage and 20 MiB files, but you must register your public key with Nodana first.</p>
-            <code>https://blossom.nodana.app</code>
-            <div class="blossom-provider-actions">
-              <button class="button button-outline button-small" type="button" data-blossom-url="https://blossom.nodana.app" data-blossom-name="Nodana">Add server</button>
-              <a href="https://nodana.io/blog/hosted-nostr-relay-and-blossom-server" target="_blank" rel="noopener noreferrer">Setup & plans ↗</a>
+              <button class="button button-outline button-small" type="button" data-blossom-url="https://cdn.nostrcheck.me" data-blossom-name="Nostrcheck.me">Add server</button>
+              <a href="https://nostr-check.me/" target="_blank" rel="noopener noreferrer">Service & terms ↗</a>
             </div>
           </article>
         </div>
@@ -276,6 +266,12 @@
               <strong>Nostr.build private plan</strong>
               <p>Plans currently start at $18/year for 5 GB private storage; plans include your own Nostr relay and a dedicated Blossom address.</p>
               <a href="https://account.nostr.build/plans" target="_blank" rel="noopener noreferrer">Compare plans ↗</a>
+            </article>
+            <article class="blossom-provider-card paid">
+              <span class="blossom-provider-tag paid">PAID PERSONAL STORAGE</span>
+              <strong>Lotus · blossom.oslim.dev</strong>
+              <p>Personal drive with 8 GB per user, up to 100 MB per file and permanent retention. Its current service page marks storage as paid and lists membership; pricing is not shown on the endpoint page, so check the membership terms before adding it.</p>
+              <a href="https://blossom.happytavern.co/" target="_blank" rel="noopener noreferrer">Membership & server details ↗</a>
             </article>
             <article class="blossom-provider-card paid">
               <span class="blossom-provider-tag paid">PAID STORAGE</span>
@@ -318,7 +314,7 @@
           <button class="button button-outline button-small" id="discoverNostrRelays" type="button">Discover my NIP-65 list ↗</button>
         </div>
         <div class="relay-discovery-links">
-          <a href="https://nsite.lol/sites?sort=name" target="_blank" rel="noopener noreferrer">Find 0xRelay Finder in the Nsite directory ↗</a>
+          <a href="https://4w57928ut8j4xqfht7rg8jjd1m5w711rj071k8owy38twjrg3g0xrelay-finde.nsite.lol/" target="_blank" rel="noopener noreferrer">Open 0xRelay Finder ↗</a>
           <a href="https://nostrmap.com/find/" target="_blank" rel="noopener noreferrer">NostrMap live relay finder ↗</a>
           <a href="https://nostr-tools.com/nostr-relays" target="_blank" rel="noopener noreferrer">Relay list, limits & paid-access notes ↗</a>
         </div>
