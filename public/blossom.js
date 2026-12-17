@@ -251,7 +251,7 @@ async function parseNip65Event(event, expectedPubkey) {
     if (marker === 'read' || (marker && marker !== 'write')) continue;
     try {
       const url = new URL(tag[1]);
-      if ((url.protocol !== 'wss:' && url.protocol !== 'ws:') || url.username || url.password || url.hash) continue;
+      if (url.protocol !== 'wss:' || url.username || url.password || url.hash) continue;
       const canonical = url.toString();
       if (!relays.includes(canonical)) relays.push(canonical);
     } catch { /* Invalid relay URLs are ignored. */ }
