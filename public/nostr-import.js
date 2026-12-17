@@ -186,13 +186,19 @@ export async function searchNostrPublications(query, relayValues, {
   const records = [...byCoordinate.values()]
     .sort((left, right) => right.sourceCreatedAt - left.sourceCreatedAt || left.title.localeCompare(right.title));
 
+  const relaysFailed = responses.filter((response) => response.status === 'rejected').length;
+  const relaysIncomplete = responses.filter((response) =>
+    response.status === 'fulfilled' && (response.value?.partial === true || response.value?.timedOut === true)
+  ).length;
+
   return {
     provider: 'nostr',
     records,
     nextToken: null,
     total: records.length,
     relaysQueried: successful.length,
-    relaysFailed: responses.length - successful.length,
-    partial: responses.some((response) => response.status === 'rejected' || response.value?.partial || response.value?.timedOut),
+    relaysFailed,
+    relaysIncomplete,
+    partial: relaysFailed > 0 || relaysIncomplete > 0,
   };
 }
