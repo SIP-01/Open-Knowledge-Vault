@@ -968,3 +968,10 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
 @media (max-width: 620px) {
   .managed-relay-grid { grid-template-columns: 1fr; }
 }
+
+.blossom-price-note {
+  margin: 12px 0 0;
+  color: #9faa92;
+  font-size: 11px;
+  line-height: 1.6;
+}
