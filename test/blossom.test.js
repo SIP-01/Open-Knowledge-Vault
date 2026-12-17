@@ -260,7 +260,7 @@ test('NIP-11 fetch maps the relay WebSocket URL to HTTPS and returns safe displa
     },
   });
   assert.equal(requestUrl, 'https://relay.example/');
-  assert.match(accept, /application\\/nostr\\+json/);
+  assert.match(accept, /application\/nostr\+json/);
   assert.equal(info.name, 'Example Relay');
   assert.equal(info.description, '<unsafe html is rendered as text>');
   assert.equal(info.software, 'strfry');
