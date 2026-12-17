@@ -163,3 +163,70 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
 @media(prefers-reduced-motion:reduce){
   .skip-link,.workflow-step,.workflow-arrow,.button{transition:none}
 }
+
+
+/* Nostr identity onboarding and role-aware relay operations */
+.relay-setup-section{margin-top:22px;padding:18px;border:1px solid rgba(207,222,174,.14);border-radius:11px;background:rgba(13,17,12,.62)}
+.relay-setup-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+.relay-setup-heading>div{display:grid;gap:5px}
+.relay-setup-heading .eyebrow{margin:0}
+.relay-setup-heading h3{margin:0;font:600 16px var(--display);letter-spacing:-.02em}
+.relay-role-badge{font:8px var(--mono);letter-spacing:.13em;color:#c5d5f1;background:rgba(119,158,214,.09);border:1px solid rgba(119,158,214,.28);padding:6px 9px;border-radius:20px}
+.relay-role-badge.write{color:var(--lime);background:rgba(213,227,107,.07);border-color:rgba(213,227,107,.25)}
+.relay-help{margin:0 0 12px;color:#929d87;font:10px/1.65 var(--sans);max-width:850px}
+.relay-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.relay-inline-status{margin:10px 0 0;color:#8f9a83;font:9px/1.6 var(--mono);overflow-wrap:anywhere}
+.relay-account-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:11px}
+.relay-account-tools small{color:#87917b;font:9px/1.5 var(--sans)}
+.relay-directory-list{display:grid;gap:8px;margin-top:12px}
+.relay-directory-card{padding:12px;border:1px solid rgba(207,222,174,.13);border-radius:9px;background:rgba(24,30,22,.86)}
+.relay-directory-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.relay-directory-copy{display:grid;gap:5px;min-width:0}
+.relay-directory-copy strong{font:10px var(--mono);color:#e5eadb;overflow-wrap:anywhere}
+.relay-directory-copy small{color:#8e9982;font:9px/1.45 var(--sans);overflow-wrap:anywhere}
+.relay-live-state{font:8px var(--mono);letter-spacing:.07em;padding:5px 7px;border-radius:20px;white-space:nowrap;border:1px solid rgba(224,172,130,.26);color:#e3b18a;background:rgba(224,172,130,.05)}
+.relay-live-state.live{border-color:rgba(213,227,107,.3);color:var(--lime);background:rgba(213,227,107,.06)}
+.relay-directory-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.relay-directory-actions .button{padding:7px 10px;font-size:9px}
+.relay-directory-actions .button:disabled{opacity:.35}
+.account-dialog{max-width:620px}
+.account-security-note{padding:13px 15px;border:1px solid rgba(213,227,107,.23);border-radius:9px;background:rgba(213,227,107,.045)}
+.account-security-note strong{color:var(--lime);font:600 11px var(--sans)}
+.account-security-note p{margin:6px 0 0;color:#aab39c;font:10px/1.65 var(--sans)}
+.account-status-panel{display:flex;align-items:center;gap:12px;margin:18px 0;padding:13px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.02)}
+.account-status-led{width:9px;height:9px;flex:none;border-radius:50%;background:#a77d5e;box-shadow:0 0 10px rgba(167,125,94,.22)}
+.account-status-led.connected{background:var(--lime);box-shadow:0 0 12px rgba(213,227,107,.55)}
+.account-status-panel>div:last-child{display:grid;gap:4px}
+.account-status-panel strong{font:600 11px var(--sans)}
+.account-status-panel small{color:#909b84;font:9px/1.5 var(--sans)}
+.account-identity{padding:13px;border:1px solid rgba(213,227,107,.22);border-radius:9px;background:rgba(213,227,107,.035);margin-bottom:13px;min-width:0}
+.account-label{display:block;color:var(--lime);font:8px var(--mono);letter-spacing:.14em;margin-bottom:8px}
+.account-identity code{display:block;color:#aab39c;font:9px var(--mono);overflow-wrap:anywhere;margin-bottom:10px}
+.npub-copy-row{display:flex;gap:8px;align-items:center;min-width:0}
+.npub-copy-row input{flex:1;min-width:0;border:1px solid #3b4435;background:#0f120f;color:var(--text);border-radius:7px;padding:10px;font:10px var(--mono)}
+.account-actions{display:flex;gap:8px;flex-wrap:wrap}
+.account-inline-status{color:#8f9a83;font:9px/1.6 var(--mono);margin:10px 0 17px;overflow-wrap:anywhere}
+.account-options{border-top:1px solid var(--line);padding-top:16px;margin-top:17px}
+.account-options h3{font:600 15px var(--display);margin:0 0 6px}
+.account-options>p{font:10px/1.6 var(--sans);color:#8f9a83;margin:0 0 10px}
+.account-option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:inherit;margin-top:8px;transition:border-color .15s ease,background .15s ease}
+.account-option:hover{border-color:rgba(213,227,107,.35);background:rgba(213,227,107,.035)}
+.account-option>span{display:grid;gap:5px;min-width:0}
+.account-option strong{font:600 10px var(--sans);color:#e2e8d6}
+.account-option small{font:9px/1.5 var(--sans);color:#8f9a83}
+.account-option>b{color:var(--lime);font:15px var(--mono)}
+.account-footnote{font:9px/1.6 var(--sans);color:#7d8773;margin:14px 0 0}
+@media(max-width:620px){
+  .relay-setup-section{padding:13px;margin-top:16px}
+  .relay-setup-heading h3{font-size:14px}
+  .relay-toolbar{display:grid;grid-template-columns:1fr}
+  .relay-toolbar .button{width:100%}
+  .relay-directory-card-head{flex-direction:column;gap:8px}
+  .relay-directory-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .relay-directory-actions .button{padding:8px 5px;font-size:8px}
+  .account-dialog{padding:16px}
+  .account-actions{display:grid;grid-template-columns:1fr}
+  .npub-copy-row{align-items:stretch;flex-direction:column}
+  .npub-copy-row .button{width:100%}
+  .account-option{align-items:flex-start}
+}
