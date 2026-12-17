@@ -211,6 +211,7 @@ function createNip55Provider() {
         type: 'sign_event',
         payload: JSON.stringify(unsigned),
         callbackUrl,
+        currentUser: nostrAccount.pubkey,
         returnType: 'event',
         compressionType: 'none',
       });
