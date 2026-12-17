@@ -8,6 +8,9 @@ const ARCHIVE_MARKERS = Object.freeze({
 const MAX_RELAYS = 8;
 const MAX_RESULTS = 100;
 const MAX_QUERY_LENGTH = 250;
+const MAX_EVENT_CONTENT_CHARS = 16_384;
+const MAX_EVENT_TAGS = 128;
+const MAX_EVENT_TAG_CHARS = 32_768;
 
 function clean(value, maxLength = 500) {
   return String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, maxLength);
@@ -65,6 +68,16 @@ export async function normalizeNostrPublication(event, { verifyEvent = verifyNos
       event.tags.some((tag) => !Array.isArray(tag) || tag.some((value) => typeof value !== 'string')) ||
       typeof event.content !== 'string') {
     throw new Error('Invalid Nostr publication event.');
+  }
+
+  const tagCharacters = event.tags.reduce(
+    (total, tag) => total + tag.reduce((subtotal, value) => subtotal + value.length, 0),
+    0,
+  );
+  if (event.content.length > MAX_EVENT_CONTENT_CHARS ||
+      event.tags.length > MAX_EVENT_TAGS ||
+      tagCharacters > MAX_EVENT_TAG_CHARS) {
+    throw new Error('Nostr publication exceeds the supported event size limit.');
   }
 
   const profile = ARCHIVE_MARKERS[event.kind];
