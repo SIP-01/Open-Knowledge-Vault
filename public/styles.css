@@ -600,3 +600,93 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
   .source-catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .record-card { gap: 15px; grid-template-columns: minmax(0, 1.5fr) minmax(125px, .65fr) minmax(135px, .7fr) auto; }
 }
+
+
+/* Desktop composition correction — compact the workflow and balance the first viewport. */
+@media (min-width: 941px) {
+  .hero {
+    min-height: 0;
+    padding: 50px 0 48px;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+    gap: clamp(26px, 3vw, 44px);
+  }
+  .hero-copy { max-width: 790px; }
+  .hero h1 {
+    font-size: clamp(52px, 4.7vw, 72px);
+    line-height: 1.04;
+    margin-bottom: 18px;
+  }
+  .hero-intro {
+    max-width: 720px;
+    font-size: 16px;
+    line-height: 1.72;
+  }
+  .workflow-panel { padding: 19px; border-radius: 14px; }
+  .workflow-panel-head { padding: 3px 4px 13px; }
+  .workflow-panel-head strong { font-size: 16px; line-height: 1.35; }
+  .workflow-step { padding: 10px 7px; }
+  .workflow-copy strong { font-size: 13px; line-height: 1.4; }
+  .workflow-copy small { font-size: 12px; line-height: 1.5; }
+  .workflow-note { font-size: 12px; line-height: 1.55; }
+  .metrics { margin-bottom: 64px; }
+}
+
+@media (min-width: 1201px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 430px);
+    gap: clamp(28px, 3.2vw, 48px);
+  }
+  .workflow-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 11px;
+  }
+  .workflow-panel-head,
+  .workflow-note { grid-column: 1 / -1; }
+  .workflow-panel-head { margin: 0; }
+  .workflow-step {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) 12px;
+    align-items: start;
+    gap: 8px;
+    min-height: 88px;
+    padding: 12px 10px;
+    border: 1px solid rgba(207,222,174,.13);
+    border-radius: 9px;
+    background: rgba(10,14,9,.32);
+  }
+  .workflow-step:hover { border-color: rgba(213,227,107,.3); }
+  .workflow-number { width: 25px; height: 25px; font-size: 10px; }
+  .workflow-copy { gap: 4px; }
+  .workflow-copy strong { font-size: 13px; line-height: 1.38; }
+  .workflow-copy small { color: #a7b39a; font-size: 11px; line-height: 1.45; }
+  .workflow-arrow { font-size: 12px; margin-top: 3px; }
+  .workflow-note { margin: 2px 3px 0; font-size: 11px; line-height: 1.5; }
+}
+
+@media (min-width: 1201px) and (max-width: 1380px) {
+  .topbar {
+    padding-inline: clamp(24px, 2.5vw, 34px);
+    gap: 10px;
+  }
+  .brand { gap: 10px; }
+  .brand-mark-image { width: 44px; height: 44px; }
+  .brand-copy strong { font-size: 13px; }
+  .brand-copy small { font-size: 10px; }
+  .primary-nav { gap: 0; margin-left: auto; margin-right: 10px; }
+  .primary-nav a {
+    padding: 9px 8px;
+    font-size: 12px;
+    letter-spacing: .02em;
+  }
+  .top-actions { gap: 7px; }
+  .network-indicator { padding: 7px 9px; font-size: 10px; }
+  .top-actions .button { min-height: 40px; padding: 10px 12px; font-size: 12px; }
+  .shell { padding-inline: clamp(28px, 3vw, 42px); }
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(390px, 420px);
+    gap: clamp(28px, 3vw, 38px);
+  }
+  .hero h1 { font-size: clamp(56px, 4.7vw, 65px); }
+  .source-catalogue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
