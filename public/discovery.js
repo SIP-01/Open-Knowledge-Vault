@@ -1,5 +1,6 @@
 const OPENALEX_BASE = 'https://api.openalex.org';
 const CROSSREF_BASE = 'https://api.crossref.org';
+const GUTENDEX_BASE = 'https://gutendex.com';
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 
@@ -29,7 +30,7 @@ function normalizeAuthors(authors) {
   return authors.map((author) => clean(
     typeof author === 'string'
       ? author
-      : author?.author?.display_name || [author?.given, author?.family].filter(Boolean).join(' '),
+      : author?.author?.display_name || [author?.given, author?.family].filter(Boolean).join(' ') || author?.name,
     160
   )).filter(Boolean).slice(0, 50);
 }
@@ -87,6 +88,55 @@ export function normalizeCrossrefWork(work) {
   };
 }
 
+export function normalizeGutenbergBook(book) {
+  if (!book || typeof book !== 'object' || !Number.isInteger(Number(book.id))) {
+    throw new Error('Invalid Project Gutenberg catalogue record.');
+  }
+  const id = Number(book.id);
+  const title = clean(book.title);
+  if (!title) throw new Error('Project Gutenberg returned a book without a title.');
+  const formats = book.formats && typeof book.formats === 'object' ? book.formats : {};
+  const candidateFormat = Object.entries(formats).find(([mime, url]) =>
+    /^(text\/plain|application\/epub\+zip|text\/html)/i.test(mime) && safeHttpUrl(url)
+  );
+  const openAccessUrl = candidateFormat ? safeHttpUrl(candidateFormat[1]) : '';
+  const copyrightStatus = book.copyright === false
+    ? 'reported-public-domain-us'
+    : book.copyright === true
+      ? 'reported-copyrighted'
+      : 'unknown';
+  const details = [
+    ...(Array.isArray(book.subjects) ? book.subjects.slice(0, 8).map((value) => clean(value, 160)) : []),
+    ...(Array.isArray(book.bookshelves) ? book.bookshelves.slice(0, 5).map((value) => 'Shelf: ' + clean(value, 100)) : []),
+    Array.isArray(book.languages) && book.languages.length ? 'Languages: ' + book.languages.map((value) => clean(value, 12)).join(', ') : '',
+  ].filter(Boolean);
+  return {
+    id: '',
+    title,
+    authors: normalizeAuthors(book.authors),
+    year: '',
+    identifier: 'PG:' + id,
+    sourceUrl: 'https://www.gutenberg.org/ebooks/' + id,
+    openAccessUrl,
+    license: 'unknown',
+    rightsEvidence: '',
+    distributionAllowed: false,
+    notes: [
+      'Imported from Project Gutenberg via Gutendex. Metadata only; book bytes are not downloaded.',
+      book.copyright === false
+        ? 'Project Gutenberg reports no US copyright. This does not establish public-domain status in other jurisdictions.'
+        : book.copyright === true
+          ? 'Project Gutenberg reports copyright protection. Do not copy or redistribute this file without separate authorization.'
+          : 'Copyright status is not stated by Project Gutenberg.',
+      ...details,
+    ].join(' '),
+    sourceProvider: 'project-gutenberg',
+    sourceRecordId: 'https://www.gutenberg.org/ebooks/' + id,
+    sourceMetadataLicense: 'Project Gutenberg catalogue metadata; check the catalogue terms for bulk reuse',
+    usCopyrightStatus: copyrightStatus,
+  };
+}
+
 function boundedPageSize(value) {
   const number = Number(value);
   return Number.isInteger(number) ? Math.min(MAX_PAGE_SIZE, Math.max(1, number)) : DEFAULT_PAGE_SIZE;
@@ -126,14 +176,13 @@ export async function searchOpenAlex(query, { cursor = '*', perPage = DEFAULT_PA
   };
 }
 
-export async function searchCrossref(query, { offset = 0, perPage = DEFAULT_PAGE_SIZE, fetchImpl = fetch, signal } = {}) {
+export async function searchCrossref(query, { cursor = '*', perPage = DEFAULT_PAGE_SIZE, fetchImpl = fetch, signal } = {}) {
   const normalizedQuery = clean(query, 250);
   if (normalizedQuery.length < 2) throw new Error('Enter at least two characters to search.');
-  const size = boundedPageSize(perPage);
   const params = new URLSearchParams({
     query: normalizedQuery,
-    rows: String(size),
-    offset: String(Math.max(0, Number(offset) || 0)),
+    rows: String(boundedPageSize(perPage)),
+    cursor: cursor || '*',
     select: 'DOI,title,author,published,published-print,URL,type,container-title',
   });
   const response = await fetchImpl(CROSSREF_BASE + '/works?' + params.toString(), {
@@ -144,18 +193,44 @@ export async function searchCrossref(query, { offset = 0, perPage = DEFAULT_PAGE
   const data = await parseJsonResponse(response, 'Crossref');
   const message = data.message || {};
   const items = Array.isArray(message.items) ? message.items : [];
-  const nextOffset = Number(offset) + items.length;
-  const total = Number.isFinite(message['total-results']) ? message['total-results'] : null;
   return {
     provider: 'crossref',
     records: items.map(normalizeCrossrefWork),
-    nextToken: items.length === size && (total === null || nextOffset < total) ? String(nextOffset) : null,
-    total,
+    nextToken: items.length === boundedPageSize(perPage) ? (message['next-cursor'] || null) : null,
+    total: Number.isFinite(message['total-results']) ? message['total-results'] : null,
+  };
+}
+
+export async function searchGutenberg(query, { cursor = null, fetchImpl = fetch, signal } = {}) {
+  const normalizedQuery = clean(query, 250);
+  if (normalizedQuery.length < 2) throw new Error('Enter at least two characters to search.');
+  let target = GUTENDEX_BASE + '/books/?' + new URLSearchParams({ search: normalizedQuery }).toString();
+  if (cursor) {
+    let candidate;
+    try { candidate = new URL(cursor); } catch { throw new Error('Invalid Project Gutenberg pagination link.'); }
+    if (candidate.origin !== GUTENDEX_BASE || candidate.pathname !== '/books/') {
+      throw new Error('Project Gutenberg pagination only supports links from Gutendex.');
+    }
+    target = candidate.toString();
+  }
+  const response = await fetchImpl(target, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  const data = await parseJsonResponse(response, 'Project Gutenberg');
+  const books = Array.isArray(data.results) ? data.results : [];
+  return {
+    provider: 'project-gutenberg',
+    records: books.map(normalizeGutenbergBook),
+    nextToken: safeHttpUrl(data.next) || null,
+    total: Number.isFinite(data.count) ? data.count : null,
   };
 }
 
 export async function searchMetadata(provider, query, options = {}) {
   if (provider === 'openalex') return searchOpenAlex(query, options);
-  if (provider === 'crossref') return searchCrossref(query, { ...options, offset: Number(options.cursor || 0) });
+  if (provider === 'crossref') return searchCrossref(query, options);
+  if (provider === 'project-gutenberg') return searchGutenberg(query, options);
   throw new Error('Unsupported metadata provider.');
 }
