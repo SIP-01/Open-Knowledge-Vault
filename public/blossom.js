@@ -42,6 +42,62 @@ export async function supportsBud13(server, hash, fetchImpl = fetch) {
   }
 }
 
+export async function probeBlossomServer(serverValue, { fetchImpl = fetch } = {}) {
+  const server = normalizeBlossomServer(serverValue);
+  const probeHash = '0'.repeat(64);
+  let response;
+  try {
+    response = await fetchImpl(server.origin + '/' + probeHash, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'application/octet-stream' },
+    });
+  } catch (error) {
+    throw new Error(`${server.origin} could not be reached from this browser (network or CORS): ${error.message || 'request blocked'}.`);
+  }
+  if (![200, 404, 405].includes(response.status)) {
+    throw new Error(`${server.origin} returned an unexpected status (${response.status}) for the read probe.`);
+  }
+  const bud13 = await supportsBud13(server, probeHash, fetchImpl);
+  return {
+    server: server.origin,
+    reachable: true,
+    readEndpoint: 'responsive',
+    bud13,
+    uploadPlan: bud13 ? 'BUD-13 path upload advertised' : 'BUD-02 /upload fallback will be tested during the first upload',
+  };
+}
+
+export async function probeNostrRelay(relayValue, { WebSocketImpl = globalThis.WebSocket, timeoutMs = 7000 } = {}) {
+  const url = new URL(relayValue.trim());
+  if (url.protocol !== 'wss:' && url.protocol !== 'ws:') throw new Error('Relay URLs must use wss:// or ws://.');
+  if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
+  return new Promise((resolve, reject) => {
+    let socket;
+    let settled = false;
+    let timer;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { socket?.close(); } catch { /* Probe has already settled. */ }
+      callback(value);
+    };
+    try {
+      socket = new WebSocketImpl(url.toString());
+    } catch (error) {
+      reject(new Error(`${url.host} connection failed: ${error.message || 'connection refused'}.`));
+      return;
+    }
+    timer = setTimeout(() => finish(reject, new Error(`${url.host} did not complete its WebSocket handshake in time.`)), timeoutMs);
+    socket.addEventListener('open', () => finish(resolve, { relay: url.toString(), connected: true }));
+    socket.addEventListener('error', () => finish(reject, new Error(`${url.host} WebSocket connection failed.`)));
+    socket.addEventListener('close', () => {
+      if (!settled) finish(reject, new Error(`${url.host} closed before the connection was established.`));
+    });
+  });
+}
+
 export function buildUploadAuthEvent({ hash, hashes, serverHostname, serverHostnames, nowSeconds = Math.floor(Date.now() / 1000) }) {
   const normalizedHashes = [...new Set(hashes || (hash ? [hash] : []))];
   const normalizedServers = [...new Set(serverHostnames || (serverHostname ? [serverHostname] : []))];
