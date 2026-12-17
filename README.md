@@ -15,8 +15,9 @@ Open Knowledge Vault is an independent, rights-aware preservation workspace for 
 - **Rights gates:** unknown rights are metadata-only. File attachments and replication require a recognized rights basis and an explicit attestation for the exact file.
 - **Local-first storage:** catalogue metadata stays in the browser; original file bytes are held in IndexedDB. No central account or database is required.
 - **Integrity:** SHA-256 fingerprints for every attached file. Uploads are read back and hashed before a replica is counted.
-- **Blossom compatibility:** BUD-13 support is discovered with `OPTIONS` first. The client falls back to BUD-02 `PUT /upload` when path-based upload is not advertised. Both paths use scoped, short-lived BUD-11 authorization. BUD-03 kind-10063 and NIP-65 kind-10002 helpers can read your own Blossom and write-relay lists from a bootstrap relay and place valid HTTPS/WSS origins into editable setup fields; suggestions are never auto-trusted or auto-saved.
-- **Nostr publication:** NIP-07 signing without exposing an `nsec`; a NIP-5A named-site manifest (kind `35128`) plus an immutable manifest snapshot (kind `5128`). A read-only readiness check probes the signer, Blossom read endpoint and Nostr WebSocket relays before publication; it does not sign or upload.
+- **Relay discovery:** separate read/discovery relays from write/publish relays. NIP-65 kind 10002 relay lists are parsed by role, BUD-03 kind 10063 lists suggest Blossom storage, and NIP-66 kind 30166 monitor reports are enriched with NIP-11 metadata and live WebSocket checks. Suggestions remain editable; they are never auto-trusted or auto-saved.
+- **Blossom compatibility:** BUD-13 support is discovered with `OPTIONS` first. The client falls back to BUD-02 `PUT /upload` when path-based upload is not advertised. Both paths use scoped, short-lived BUD-11 authorization.
+- **Nostr identity and publication:** connect a NIP-07 browser signer or an Android NIP-55 signer such as Amber. The Vault stores only the public key and `npub`; key generation and private-key storage remain inside the signer. NIP-5A publication creates a named-site manifest (kind `35128`) plus an immutable snapshot (kind `5128`).
 - **Nsite addressing:** canonical base36 named-site URLs are generated from the signing pubkey, `d` identifier and configurable gateway hostname.
 - **Static and offline:** Vercel-compatible static output and a service-worker shell cache for offline access to already cached application assets.
 
@@ -27,7 +28,7 @@ Browser workspace
   ├─ localStorage  ── catalogue metadata and network settings
   ├─ IndexedDB     ── original file bytes
   ├─ WebCrypto     ── SHA-256 content identities
-  └─ NIP-07 signer ── BUD-11 auth + NIP-5A events
+  └─ NIP-07 / NIP-55 signer ── BUD-11 auth + NIP-5A events
 
 Independent infrastructure
   ├─ Blossom servers ── immutable, content-addressed binary objects
@@ -69,11 +70,31 @@ Any static host that serves the `public/` directory can be used instead. Vercel 
 
 ## Configure Blossom and Nostr
 
-Open **Configure network** and add one HTTPS Blossom origin and one or more `wss://` relay URLs. Select the named-site ID (default `vault`) and a public Nsite gateway hostname (default `nsite.lol`). Run the read-only **Nsite readiness** check before publication. Prefer more than one independently operated storage provider for important collections. A server hostname must be a plain origin; path prefixes and embedded credentials are rejected.
+Open **Configure network**. The relay controls are split into:
+
+- **Read / discovery relays:** bootstrap sources used to query your account's NIP-65 relay list and BUD-03 Blossom server list, and to read NIP-66 relay monitor reports.
+- **Write / publish relays:** destinations that receive Nsite manifest and snapshot events.
+
+The first visit suggests a small read-only bootstrap set: relay.primal.net, relay.snort.social and purplepag.es. These are editable starting points, not trusted defaults. Test each relay from your own browser. The Vault probes the WebSocket handshake and, where browser CORS permits, reads its NIP-11 information document.
+
+**Discover my NIP-65 list** reads the latest valid kind-10002 event from all configured read relays and separates read, write and unmarked (both-role) entries. **Explore public relays · NIP-66** queries kind-30166 monitor reports from those read relays, combines candidate metadata, checks live WebSocket reachability, and tries to fetch NIP-11 details. Only live candidates can be added from the directory view. **Discover my BUD-03 servers** reads your kind-10063 Blossom list from the same read sources.
+
+Every suggestion is inserted into an editable field; nothing is saved or published until you submit the network configuration. Event IDs are checked, but this client does not yet cryptographically verify Schnorr signatures on NIP-65, BUD-03 or NIP-66 events. NIP-11 documents and monitor reports are self-reported; a live WebSocket handshake does not prove that a relay will accept your writes or retain your events.
+
+Add one or more HTTPS Blossom origins. Select the named-site ID (default vault) and public Nsite gateway hostname (default nsite.lol). Prefer multiple independently operated storage providers for important collections. A Blossom server hostname must be a plain HTTPS origin; path prefixes and embedded credentials are rejected. Run the read-only **Nsite readiness** check before publication.
 
 The client checks BUD-13 support using `OPTIONS /<sha256>`. It uses BUD-13 `PUT /<sha256>` only when both `Allow` and `Access-Control-Allow-Methods` advertise `PUT`; otherwise it uses the BUD-02 `PUT /upload` endpoint. A valid BUD-02 blob descriptor is required. In both cases the client retrieves the object again from the server and checks its SHA-256 digest.
 
-Unlock a NIP-07 signer. A single upload authorization can be scoped to the exact content hashes and configured hostnames for a publication. The app does not request, store or transmit your private key. Blossom servers must permit browser CORS for the application's origin.
+## Connect or create a Nostr identity
+
+The Vault does **not** generate or store private keys. Create or import an identity inside a signer, then connect it:
+
+- **Desktop / browser:** [Alby Nostr setup](https://guides.getalby.com/user-guide/browser-extension/features/nostr) explains how to generate or import keys in the extension and connect through NIP-07.
+- **Android:** [Amber on F-Droid](https://f-droid.org/packages/com.greenart7c3.nostrsigner/) can create or import an identity on-device. Connect it from the Android browser using NIP-55.
+
+After connecting, the Vault remembers only the public key and its npub. Amber opens a separate approval for each signing request. After approving, return to the Vault and press the same action again to resume the operation. Short-lived signed events needed to resume a multi-step operation are stored temporarily in this browser; no nsec is handled by the Vault.
+
+A single Blossom upload authorization can be scoped to the exact content hashes and configured hostnames for a publication. Blossom servers must permit browser CORS for the application's origin.
 
 ## Publish an Nsite
 
@@ -105,6 +126,8 @@ This is a technical safeguard, not legal advice. Verify the rights for the exact
 - No erasure coding or built-in archival repair/parity layer.
 - No guarantee of permanent retention. Operators must review provider policies, maintain independent replicas and run scheduled restoration tests.
 - BUD-13/BUD-02 compatibility still depends on each server's support, CORS policy, limits and authorization configuration.
+- Relay handshakes and NIP-11 metadata do not prove write permissions or durable retention. NIP-66 monitor reports are not ground truth, and relay-list event signatures are not yet cryptographically verified by this client.
+- Android NIP-55 signing requires the user to return to the Vault and resume the action after each Amber approval. Very large event payloads may exceed Android URI limits; use a NIP-07 signer or an appropriate remote signer if that occurs.
 - Nsite publication needs independent live-gateway testing with the specific Blossom servers and relays an operator chooses. The readiness check does not prove that the configured gateway has indexed the published events.
 
 ## Development
