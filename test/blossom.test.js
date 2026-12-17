@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from '../public/core.js';
-import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays } from '../public/blossom.js';
+import { uploadBlob, buildUploadAuthEvent, createUploadAuthorization, publishEventToRelay, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers, fetchUserWriteRelays, fetchUserNip65RelayList, discoverNip66Relays } from '../public/blossom.js';
 
 async function signedEvent(unsigned) {
   const event = { ...unsigned, pubkey: 'a'.repeat(64), id: '', sig: 'b'.repeat(128) };
@@ -197,7 +197,9 @@ test('Nsite preflight verifies a Nostr relay WebSocket handshake without publish
     close() {}
   }
   const result = await probeNostrRelay('wss://relay.example', { WebSocketImpl: OpenSocket });
-  assert.deepEqual(result, { relay: 'wss://relay.example/', connected: true });
+  assert.equal(result.relay, 'wss://relay.example/');
+  assert.equal(result.connected, true);
+  assert.equal(Number.isFinite(result.latencyMs), true);
 });
 
 test('Nsite relay preflight reports a connection that closes before opening', async () => {
@@ -399,4 +401,105 @@ test('NIP-65 relay discovery rejects event IDs that do not match event fields', 
     () => fetchUserWriteRelays('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidNip65Socket }),
     /event id does not match/i,
   );
+});
+
+test('NIP-65 discovery separates read and write relay roles from both-marker and unmarked tags', async () => {
+  const pubkey = 'a'.repeat(64);
+  const event = await makeNip65Event(pubkey, [
+    ['r', 'wss://read.example', 'read'],
+    ['r', 'wss://write.example', 'write'],
+    ['r', 'wss://both.example'],
+    ['r', 'ws://insecure.example', 'write'],
+  ], 2_000_000_010);
+  class RoleSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-relays']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) { for (const handler of this.listeners.get(type) || []) handler(payload); }
+    send() {}
+    close() {}
+  }
+  const result = await fetchUserNip65RelayList('wss://bootstrap.example', pubkey, { WebSocketImpl: RoleSocket });
+  assert.deepEqual(result.readRelays, ['wss://read.example/', 'wss://both.example/']);
+  assert.deepEqual(result.writeRelays, ['wss://write.example/', 'wss://both.example/']);
+  assert.deepEqual(result.bothRelays, ['wss://both.example/']);
+  assert.equal(result.createdAt, 2_000_000_010);
+});
+
+test('NIP-65 discovery chooses the newest valid replaceable event from one relay', async () => {
+  const pubkey = 'a'.repeat(64);
+  const older = await makeNip65Event(pubkey, [['r', 'wss://old.example', 'write']], 2_000_000_000);
+  const newer = await makeNip65Event(pubkey, [['r', 'wss://new.example', 'write']], 2_000_000_010);
+  class NewestSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', newer]) });
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', older]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-relays']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) { for (const handler of this.listeners.get(type) || []) handler(payload); }
+    send() {}
+    close() {}
+  }
+  const result = await fetchUserNip65RelayList('wss://bootstrap.example', pubkey, { WebSocketImpl: NewestSocket });
+  assert.deepEqual(result.writeRelays, ['wss://new.example/']);
+  assert.equal(result.eventId, newer.id);
+});
+
+test('NIP-66 directory discovery returns unique secure relay candidates with monitor metadata', async () => {
+  const monitorA = await makeNip65Event('a'.repeat(64), [], 2_000_000_100);
+  const monitorB = await makeNip65Event('b'.repeat(64), [], 2_000_000_110);
+  const eventA = {
+    ...monitorA, kind: 30166,
+    tags: [['d', 'wss://relay-one.example'], ['n', 'clearnet'], ['rtt-open', '42'], ['N', '65']],
+  };
+  const eventB = {
+    ...monitorB, kind: 30166,
+    tags: [['d', 'wss://relay-one.example/'], ['n', 'clearnet'], ['rtt-open', '38'], ['N', '65']],
+  };
+  for (const event of [eventA, eventB]) {
+    event.id = await sha256Hex(new TextEncoder().encode(JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content])));
+  }
+  class DirectorySocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        for (const event of [eventA, eventB]) this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-nip66', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-nip66']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) { for (const handler of this.listeners.get(type) || []) handler(payload); }
+    send() {}
+    close() {}
+  }
+  const result = await discoverNip66Relays('wss://directory.example', { WebSocketImpl: DirectorySocket });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].url, 'wss://relay-one.example/');
+  assert.equal(result[0].monitorCount, 2);
+  assert.equal(result[0].rttOpenMs, 38);
+  assert.deepEqual(result[0].supportedNips, [65]);
 });
