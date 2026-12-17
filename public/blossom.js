@@ -193,15 +193,16 @@ export async function fetchUserBlossomServerList(relayValue, pubkey, { subscript
     limit: 10,
   }, options);
   const candidates = [];
+  let invalidEventCount = 0;
   for (const event of result.events) {
     if (event.kind !== 10063 || event.pubkey !== pubkey) continue;
-    if (!(await eventIdMatches(event))) throw new Error('The BUD-03 event ID or Schnorr signature is invalid.');
+    if (!(await eventIdMatches(event))) { invalidEventCount++; continue; }
     const parsed = parseBlossomServerEvent(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
   candidates.sort((a, b) => b.createdAt - a.createdAt);
   if (!candidates.length) return null;
-  return { ...candidates[0], partial: result.partial === true, timedOut: result.timedOut === true };
+  return { ...candidates[0], invalidEventCount, partial: result.partial === true, timedOut: result.timedOut === true };
 }
 
 export async function fetchUserBlossomServers(relayValue, pubkey, options = {}) {
@@ -245,15 +246,16 @@ export async function fetchUserNip65RelayList(relayValue, pubkey, { subscription
     limit: 10,
   }, options);
   const candidates = [];
+  let invalidEventCount = 0;
   for (const event of result.events) {
     if (event.kind !== 10002 || event.pubkey !== pubkey) continue;
-    if (!(await eventIdMatches(event))) throw new Error('The NIP-65 event ID or Schnorr signature is invalid.');
+    if (!(await eventIdMatches(event))) { invalidEventCount++; continue; }
     const parsed = parseNip65Event(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
   candidates.sort((a, b) => b.createdAt - a.createdAt);
   if (!candidates.length) return null;
-  return { ...candidates[0], partial: result.partial === true, timedOut: result.timedOut === true };
+  return { ...candidates[0], invalidEventCount, partial: result.partial === true, timedOut: result.timedOut === true };
 }
 
 export async function fetchUserWriteRelays(relayValue, pubkey, options = {}) {
@@ -328,6 +330,7 @@ export async function discoverNip66Relays(relayValue, {
       existing.requirements = event.tags
         .filter((tag) => Array.isArray(tag) && tag[0] === 'R' && typeof tag[1] === 'string')
         .map((tag) => tag[1]);
+      existing.limitations = nip11.limitation && typeof nip11.limitation === 'object' ? nip11.limitation : {};
       existing.name = typeof nip11.name === 'string' ? nip11.name.slice(0, 100) : existing.name;
       existing.description = typeof nip11.description === 'string' ? nip11.description.slice(0, 500) : existing.description;
       existing.software = typeof nip11.software === 'string' ? nip11.software.slice(0, 200) : existing.software;
