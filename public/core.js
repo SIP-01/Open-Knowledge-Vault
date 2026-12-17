@@ -176,6 +176,7 @@ export function normalizeCatalog(value) {
       sourceProvider: ['openalex', 'crossref', 'europeana', 'project-gutenberg', 'internet-archive'].includes(record.sourceProvider) ? record.sourceProvider : '',
       sourceRecordId: String(record.sourceRecordId || '').slice(0, 300),
       sourceMetadataLicense: String(record.sourceMetadataLicense || '').slice(0, 200),
+      usCopyrightStatus: ['reported-public-domain-us', 'reported-copyrighted', 'unknown'].includes(record.usCopyrightStatus) ? record.usCopyrightStatus : 'unknown',
       license: Object.hasOwn(LICENSES, record.license) ? record.license : 'unknown',
       rightsEvidence: normalizeProvenanceUrl(record.rightsEvidence, 'rights evidence', title),
       distributionAllowed: record.distributionAllowed === true,
