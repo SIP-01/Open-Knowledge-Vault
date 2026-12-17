@@ -200,7 +200,7 @@ export async function fetchUserBlossomServerList(relayValue, pubkey, { subscript
     const parsed = parseBlossomServerEvent(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
-  candidates.sort((a, b) => b.createdAt - a.createdAt);
+  candidates.sort((a, b) => b.createdAt - a.createdAt || a.eventId.localeCompare(b.eventId));
   if (!candidates.length) {
     return invalidEventCount ? { servers: [], createdAt: 0, invalidEventCount, invalidOnly: true, partial: result.partial === true } : null;
   }
@@ -318,8 +318,10 @@ export async function discoverNip66Relays(relayValue, {
     if (!existing.monitorPubkeys.includes(event.pubkey)) existing.monitorPubkeys.push(event.pubkey);
     existing.monitorCount = existing.monitorPubkeys.length;
     if (!existing.networkTypes.includes(network)) existing.networkTypes.push(network);
-    if (event.created_at >= existing.lastReportedAt) {
+    if (event.created_at > existing.lastReportedAt ||
+        (event.created_at === existing.lastReportedAt && (!existing.lastEventId || event.id < existing.lastEventId))) {
       existing.lastReportedAt = event.created_at;
+      existing.lastEventId = event.id;
       existing.rttOpenMs = numberTag('rtt-open');
       existing.rttReadMs = numberTag('rtt-read');
       existing.rttWriteMs = numberTag('rtt-write');
