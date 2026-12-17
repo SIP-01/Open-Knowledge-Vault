@@ -68,22 +68,30 @@ export async function probeBlossomServer(serverValue, { fetchImpl = fetch } = {}
   };
 }
 
-export async function fetchUserBlossomServers(relayValue, pubkey, {
+function normalizeRelayUrl(value, { secureOnly = false } = {}) {
+  let url;
+  try { url = new URL(String(value || '').trim()); }
+  catch { throw new Error('Enter a valid Nostr relay WebSocket URL.'); }
+  if ((url.protocol !== 'wss:' && url.protocol !== 'ws:') ||
+      (secureOnly && url.protocol !== 'wss:') ||
+      url.username || url.password || url.search || url.hash) {
+    throw new Error('Relay URLs must use ws:// or wss:// without credentials, query strings or fragments.');
+  }
+  return url.toString();
+}
+
+async function queryRelayEvents(relayValue, subscriptionId, filter, {
   WebSocketImpl = globalThis.WebSocket,
   timeoutMs = 9000,
-  subscriptionId = 'open-knowledge-vault-servers',
 } = {}) {
-  const relay = new URL(relayValue.trim());
-  if (relay.protocol !== 'wss:' && relay.protocol !== 'ws:') throw new Error('A wss:// or ws:// relay is required to discover BUD-03 servers.');
-  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
+  const relayUrl = normalizeRelayUrl(relayValue);
   if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
-
   return new Promise((resolve, reject) => {
     let socket;
     let settled = false;
     let timer;
-    let foundEvent = null;
-    const finish = (callback, value) => {
+    const events = [];
+    const finish = (ok, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -91,172 +99,231 @@ export async function fetchUserBlossomServers(relayValue, pubkey, {
         if (socket?.readyState === 1) socket.send(JSON.stringify(['CLOSE', subscriptionId]));
         socket?.close();
       } catch { /* The request has already settled. */ }
-      callback(value);
+      if (ok) resolve(value);
+      else reject(value);
     };
-
-    const finishWithResults = async () => {
-      try {
-        const result = foundEvent ? await parseEvent(foundEvent, pubkey) : [];
-        finish(resolve, result);
-      } catch (error) {
-        finish(reject, error);
-      }
+    const partialOrReject = (error) => {
+      if (events.length) finish(true, { relay: relayUrl, events, partial: true, error: error.message });
+      else finish(false, error);
     };
-
     try {
-      socket = new WebSocketImpl(relay.toString());
+      socket = new WebSocketImpl(relayUrl);
     } catch (error) {
-      reject(new Error(`Could not connect to ${relay.host}: ${error.message || 'connection failed'}.`));
+      reject(new Error('Could not connect to ' + new URL(relayUrl).host + ': ' + (error.message || 'connection failed') + '.'));
       return;
     }
-
-    timer = setTimeout(() => { void finishWithResults(); }, timeoutMs);
-
+    timer = setTimeout(() => finish(true, { relay: relayUrl, events, timedOut: true }), timeoutMs);
     socket.addEventListener('open', () => {
       try {
-        socket.send(JSON.stringify(['REQ', subscriptionId, {
-          kinds: [10063],
-          authors: [pubkey],
-          limit: 1,
-        }]));
+        socket.send(JSON.stringify(['REQ', subscriptionId, filter]));
       } catch (error) {
-        finish(reject, new Error(`Could not request the BUD-03 server list from ${relay.host}: ${error.message || 'send failed'}.`));
+        partialOrReject(new Error('Could not query ' + new URL(relayUrl).host + ': ' + (error.message || 'send failed') + '.'));
       }
     });
     socket.addEventListener('message', (message) => {
       let frame;
       try { frame = JSON.parse(message.data); } catch { return; }
       if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
-      if (frame[0] === 'EVENT' && frame[2]?.kind === 10063 && frame[2]?.pubkey === pubkey) {
-        foundEvent = frame[2];
-      }
-      if (frame[0] === 'EOSE') void finishWithResults();
+      if (frame[0] === 'EVENT' && frame[2] && typeof frame[2] === 'object') events.push(frame[2]);
+      if (frame[0] === 'EOSE') finish(true, { relay: relayUrl, events, partial: false });
+      if (frame[0] === 'CLOSED') partialOrReject(new Error(String(frame[2] || 'Relay closed the subscription.')));
     });
-    socket.addEventListener('error', () => {
-      finish(reject, new Error(`Could not read the user's BUD-03 server list from ${relay.host}.`));
-    });
+    socket.addEventListener('error', () => partialOrReject(new Error('Could not query ' + new URL(relayUrl).host + '; the relay connection failed.')));
     socket.addEventListener('close', () => {
-      if (!settled) finish(reject, new Error(`${relay.host} closed before the server list was returned.`));
+      if (!settled) partialOrReject(new Error(new URL(relayUrl).host + ' closed before the query completed.'));
     });
   });
 }
 
-async function parseEvent(event, expectedPubkey) {
-  if (!event || event.kind !== 10063 || event.pubkey !== expectedPubkey ||
-      !Array.isArray(event.tags) || !Number.isSafeInteger(event.created_at) ||
-      typeof event.content !== 'string' || !/^[a-f0-9]{64}$/.test(event.id || '') ||
-      !/^[a-f0-9]{128}$/.test(event.sig || '')) {
-    throw new Error('The relay returned an invalid kind-10063 server-list event.');
-  }
+async function eventIdMatches(event) {
+  if (!event || !/^[a-f0-9]{64}$/.test(event.id || '') ||
+      !/^[a-f0-9]{64}$/.test(event.pubkey || '') ||
+      !Number.isSafeInteger(event.created_at) ||
+      !Number.isSafeInteger(event.kind) ||
+      !Array.isArray(event.tags) ||
+      typeof event.content !== 'string' ||
+      !/^[a-f0-9]{128}$/.test(event.sig || '')) return false;
   const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
   const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
-  if (expectedId !== event.id) throw new Error('The BUD-03 event ID does not match its signed fields.');
+  return expectedId === event.id;
+}
+
+function parseBlossomServerEvent(event, expectedPubkey, sourceRelay = '') {
+  if (!event || event.kind !== 10063 || event.pubkey !== expectedPubkey || !Array.isArray(event.tags)) return null;
   const servers = [];
   for (const tag of event.tags) {
     if (!Array.isArray(tag) || tag[0] !== 'server' || typeof tag[1] !== 'string') continue;
     try {
-      const server = normalizeBlossomServer(tag[1]);
-      if (!servers.includes(server.origin)) servers.push(server.origin);
+      const url = new URL(tag[1]);
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+          (url.pathname !== '/' && url.pathname !== '')) continue;
+      if (!servers.includes(url.origin)) servers.push(url.origin);
     } catch { /* Invalid or non-HTTPS server hints are ignored. */ }
   }
-  return servers;
+  return {
+    servers,
+    createdAt: event.created_at,
+    eventId: event.id,
+    sourceRelay,
+  };
 }
 
-export async function fetchUserWriteRelays(relayValue, pubkey, {
-  WebSocketImpl = globalThis.WebSocket,
-  timeoutMs = 9000,
-  subscriptionId = 'open-knowledge-vault-relays',
-} = {}) {
-  const relay = new URL(relayValue.trim());
-  if (relay.protocol !== 'wss:' && relay.protocol !== 'ws:') throw new Error('A wss:// or ws:// bootstrap relay is required to discover NIP-65 relays.');
+export async function fetchUserBlossomServerList(relayValue, pubkey, options = {}) {
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
-  if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
+  const result = await queryRelayEvents(relayValue, 'okv-bud03-' + Math.random().toString(36).slice(2), {
+    kinds: [10063],
+    authors: [pubkey],
+    limit: 10,
+  }, options);
+  const candidates = [];
+  for (const event of result.events) {
+    if (event.kind !== 10063 || event.pubkey !== pubkey || !(await eventIdMatches(event))) continue;
+    const parsed = parseBlossomServerEvent(event, pubkey, result.relay);
+    if (parsed) candidates.push(parsed);
+  }
+  candidates.sort((a, b) => b.createdAt - a.createdAt);
+  if (!candidates.length) return null;
+  return { ...candidates[0], partial: result.partial === true, timedOut: result.timedOut === true };
+}
 
+export async function fetchUserBlossomServers(relayValue, pubkey, options = {}) {
+  const result = await fetchUserBlossomServerList(relayValue, pubkey, options);
+  return result?.servers || [];
+}
+
+function parseNip65Event(event, expectedPubkey, sourceRelay = '') {
+  if (!event || event.kind !== 10002 || event.pubkey !== expectedPubkey || !Array.isArray(event.tags)) return null;
+  const roles = new Map();
+  for (const tag of event.tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'r' || typeof tag[1] !== 'string') continue;
+    const marker = tag[2] || '';
+    if (marker && marker !== 'read' && marker !== 'write') continue;
+    try {
+      const canonical = normalizeRelayUrl(tag[1], { secureOnly: true });
+      const role = roles.get(canonical) || { read: false, write: false };
+      if (!marker) { role.read = true; role.write = true; }
+      else role[marker] = true;
+      roles.set(canonical, role);
+    } catch { /* Invalid, insecure or credential-bearing URLs are ignored. */ }
+  }
+  const bothRelays = [...roles].filter(([, role]) => role.read && role.write).map(([url]) => url);
+  const readRelays = [...roles].filter(([, role]) => role.read).map(([url]) => url);
+  const writeRelays = [...roles].filter(([, role]) => role.write).map(([url]) => url);
+  return {
+    readRelays,
+    writeRelays,
+    bothRelays,
+    createdAt: event.created_at,
+    eventId: event.id,
+    sourceRelay,
+  };
+}
+
+export async function fetchUserNip65RelayList(relayValue, pubkey, options = {}) {
+  if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
+  const result = await queryRelayEvents(relayValue, 'okv-nip65-' + Math.random().toString(36).slice(2), {
+    kinds: [10002],
+    authors: [pubkey],
+    limit: 10,
+  }, options);
+  const candidates = [];
+  for (const event of result.events) {
+    if (event.kind !== 10002 || event.pubkey !== pubkey || !(await eventIdMatches(event))) continue;
+    const parsed = parseNip65Event(event, pubkey, result.relay);
+    if (parsed) candidates.push(parsed);
+  }
+  candidates.sort((a, b) => b.createdAt - a.createdAt);
+  if (!candidates.length) return null;
+  return { ...candidates[0], partial: result.partial === true, timedOut: result.timedOut === true };
+}
+
+export async function fetchUserWriteRelays(relayValue, pubkey, options = {}) {
+  const result = await fetchUserNip65RelayList(relayValue, pubkey, options);
+  return result?.writeRelays || [];
+}
+
+export async function discoverNip66Relays(relayValue, {
+  WebSocketImpl = globalThis.WebSocket,
+  timeoutMs = 10000,
+  limit = 160,
+  sinceSeconds = 30 * 24 * 60 * 60,
+} = {}) {
+  const since = Math.max(0, Math.floor(Date.now() / 1000) - sinceSeconds);
+  const result = await queryRelayEvents(relayValue, 'okv-nip66-' + Math.random().toString(36).slice(2), {
+    kinds: [30166],
+    since,
+    limit,
+  }, { WebSocketImpl, timeoutMs });
+  const byUrl = new Map();
+  for (const event of result.events) {
+    if (event.kind !== 30166 || !(await eventIdMatches(event))) continue;
+    const dTag = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'd' && typeof tag[1] === 'string');
+    if (!dTag) continue;
+    let relay;
+    try { relay = normalizeRelayUrl(dTag[1], { secureOnly: true }); }
+    catch { continue; }
+    const network = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'n')?.[1] || '';
+    if (network && network !== 'clearnet') continue;
+    const numberTag = (name) => {
+      const value = Number(event.tags.find((tag) => Array.isArray(tag) && tag[0] === name)?.[1]);
+      return Number.isFinite(value) && value >= 0 ? value : null;
+    };
+    const existing = byUrl.get(relay) || {
+      url: relay,
+      monitorCount: 0,
+      lastReportedAt: 0,
+      rttOpenMs: null,
+      supportedNips: [],
+      monitorPubkeys: [],
+    };
+    if (!existing.monitorPubkeys.includes(event.pubkey)) existing.monitorPubkeys.push(event.pubkey);
+    existing.monitorCount = existing.monitorPubkeys.length;
+    if (event.created_at >= existing.lastReportedAt) {
+      existing.lastReportedAt = event.created_at;
+      existing.rttOpenMs = numberTag('rtt-open');
+      existing.supportedNips = event.tags
+        .filter((tag) => Array.isArray(tag) && tag[0] === 'N' && /^\d+$/.test(tag[1] || ''))
+        .map((tag) => Number(tag[1]));
+    }
+    byUrl.set(relay, existing);
+  }
+  return [...byUrl.values()]
+    .sort((a, b) => b.monitorCount - a.monitorCount || b.lastReportedAt - a.lastReportedAt)
+    .map((item) => ({ ...item, sourceRelay: result.relay, directoryPartial: result.partial === true }));
+}
+
+export async function probeNostrRelay(relayValue, { WebSocketImpl = globalThis.WebSocket, timeoutMs = 7000 } = {}) {
+  const relayUrl = normalizeRelayUrl(relayValue);
+  if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
   return new Promise((resolve, reject) => {
     let socket;
     let settled = false;
     let timer;
-    let foundEvent = null;
+    const startedAt = Date.now();
     const finish = (callback, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      try {
-        if (socket?.readyState === 1) socket.send(JSON.stringify(['CLOSE', subscriptionId]));
-        socket?.close();
-      } catch { /* The request has already settled. */ }
+      try { socket?.close(); } catch { /* Probe has already settled. */ }
       callback(value);
     };
-
-    const finishWithResults = async () => {
-      try {
-        const result = foundEvent ? await parseNip65Event(foundEvent, pubkey) : [];
-        finish(resolve, result);
-      } catch (error) {
-        finish(reject, error);
-      }
-    };
-
     try {
-      socket = new WebSocketImpl(relay.toString());
+      socket = new WebSocketImpl(relayUrl);
     } catch (error) {
-      reject(new Error(`Could not connect to ${relay.host}: ${error.message || 'connection failed'}.`));
+      reject(new Error(new URL(relayUrl).host + ' connection failed: ' + (error.message || 'connection refused') + '.'));
       return;
     }
-
-    timer = setTimeout(() => { void finishWithResults(); }, timeoutMs);
-    socket.addEventListener('open', () => {
-      try {
-        socket.send(JSON.stringify(['REQ', subscriptionId, {
-          kinds: [10002],
-          authors: [pubkey],
-          limit: 1,
-        }]));
-      } catch (error) {
-        finish(reject, new Error(`Could not request the NIP-65 relay list from ${relay.host}: ${error.message || 'send failed'}.`));
-      }
-    });
-    socket.addEventListener('message', (message) => {
-      let frame;
-      try { frame = JSON.parse(message.data); } catch { return; }
-      if (!Array.isArray(frame) || frame[1] !== subscriptionId) return;
-      if (frame[0] === 'EVENT' && frame[2]?.kind === 10002 && frame[2]?.pubkey === pubkey) {
-        foundEvent = frame[2];
-      }
-      if (frame[0] === 'EOSE') void finishWithResults();
-    });
-    socket.addEventListener('error', () => {
-      finish(reject, new Error(`Could not read the user's NIP-65 relay list from ${relay.host}.`));
-    });
+    timer = setTimeout(() => finish(reject, new Error(new URL(relayUrl).host + ' did not complete its WebSocket handshake in time.')), timeoutMs);
+    socket.addEventListener('open', () => finish(resolve, {
+      relay: relayUrl,
+      connected: true,
+      latencyMs: Date.now() - startedAt,
+    }));
+    socket.addEventListener('error', () => finish(reject, new Error(new URL(relayUrl).host + ' WebSocket connection failed.')));
     socket.addEventListener('close', () => {
-      if (!settled) finish(reject, new Error(`${relay.host} closed before the NIP-65 relay list was returned.`));
+      if (!settled) finish(reject, new Error(new URL(relayUrl).host + ' closed before the connection was established.'));
     });
   });
-}
-
-async function parseNip65Event(event, expectedPubkey) {
-  if (!event || event.kind !== 10002 || event.pubkey !== expectedPubkey ||
-      !Array.isArray(event.tags) || !Number.isSafeInteger(event.created_at) ||
-      typeof event.content !== 'string' || !/^[a-f0-9]{64}$/.test(event.id || '') ||
-      !/^[a-f0-9]{128}$/.test(event.sig || '')) {
-    throw new Error('The relay returned an invalid kind-10002 relay-list event.');
-  }
-  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
-  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
-  if (expectedId !== event.id) throw new Error('The NIP-65 event ID does not match its signed fields.');
-  const relays = [];
-  for (const tag of event.tags) {
-    if (!Array.isArray(tag) || tag[0] !== 'r' || typeof tag[1] !== 'string') continue;
-    const marker = tag[2] || '';
-    if (marker === 'read' || (marker && marker !== 'write')) continue;
-    try {
-      const url = new URL(tag[1]);
-      if (url.protocol !== 'wss:' || url.username || url.password || url.hash) continue;
-      const canonical = url.toString();
-      if (!relays.includes(canonical)) relays.push(canonical);
-    } catch { /* Invalid relay URLs are ignored. */ }
-  }
-  return relays;
 }
 
 export async function probeNostrRelay(relayValue, { WebSocketImpl = globalThis.WebSocket, timeoutMs = 7000 } = {}) {
