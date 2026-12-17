@@ -1,5 +1,5 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay } from './blossom.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServers } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -729,6 +729,50 @@ function renderSetupResults(rows, state) {
   stateElement.classList.toggle('problem', state !== 'READY TO PUBLISH');
 }
 
+async function discoverBlossomServers() {
+  const button = $('#discoverBlossomServers');
+  const status = $('#serverDiscoveryStatus');
+  const form = $('#settingsForm');
+  const relays = [...new Set(splitLines(form.elements.relays.value))];
+  if (!relays.length) {
+    status.textContent = 'Add one or more read relays first.';
+    showToast('Add a Nostr relay before discovering your BUD-03 server list.', 'error');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Reading kind-10063…';
+  status.textContent = 'Checking your own server-list event on the configured relays…';
+  try {
+    const signer = getNostrExtension();
+    if (typeof signer.getPublicKey !== 'function') throw new Error('Your NIP-07 signer does not expose getPublicKey().');
+    const pubkey = await signer.getPublicKey();
+    if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
+    const results = await Promise.allSettled(relays.map((relay) => fetchUserBlossomServers(relay, pubkey)));
+    const discovered = [...new Set(results
+      .filter((result) => result.status === 'fulfilled')
+      .flatMap((result) => result.value))];
+    const failures = results.filter((result) => result.status === 'rejected').length;
+    if (!discovered.length) {
+      status.textContent = failures === relays.length
+        ? 'No readable BUD-03 list found. Check relay connectivity and event availability.'
+        : 'No kind-10063 server list was found for this pubkey on the configured relays.';
+      showToast('No BUD-03 Blossom servers were discovered. You can still add server origins manually.', 'error');
+      return;
+    }
+    const current = splitLines(form.elements.servers.value);
+    const merged = [...new Set([...current, ...discovered])];
+    form.elements.servers.value = merged.join('\n');
+    status.textContent = `Found ${discovered.length} HTTPS server suggestion(s). ${failures ? failures + ' relay(s) could not be queried. ' : ''}Review the list, run the pre-flight checks and save it yourself. Event signatures are not cryptographically verified by this client.`;
+    showToast(`Added ${discovered.length} BUD-03 server suggestion(s) to the editable field. Nothing was saved or uploaded.`);
+  } catch (error) {
+    status.textContent = error.message || 'BUD-03 server discovery failed.';
+    showToast(status.textContent, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Discover my BUD-03 servers ↗';
+  }
+}
+
 async function runNsiteSetupChecks() {
   const button = $('#checkNsiteSetup');
   button.disabled = true;
@@ -890,7 +934,7 @@ function wireEvents() {
   });
   $('#discoveryMore').addEventListener('click', () => runMetadataSearch(true));
   $('#discoveryImportPage').addEventListener('click', importMetadataPage);
-  $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);
+  $('#checkNsiteSetup').addEventListener('click', runNsiteSetupChecks);\n  $('#discoverBlossomServers').addEventListener('click', discoverBlossomServers);
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
   $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
   $('#recordForm').addEventListener('submit', handleRecordSubmit);
