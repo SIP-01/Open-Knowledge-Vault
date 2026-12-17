@@ -1,4 +1,4 @@
-import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub } from './core.js';
+import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub, verifyNostrEvent } from './core.js';
 import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays, fetchNip11Info, buildNip55RequestUri } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
@@ -118,13 +118,12 @@ function beginNip55PublicKeyRequest() {
 async function verifyNip55SignedEvent(event, unsigned) {
   if (!event || event.kind !== unsigned.kind || event.created_at !== unsigned.created_at ||
       event.content !== unsigned.content || event.pubkey !== nostrAccount?.pubkey ||
-      !Array.isArray(event.tags) || JSON.stringify(event.tags) !== JSON.stringify(unsigned.tags) ||
-      !/^[a-f0-9]{64}$/.test(event.id || '') || !/^[a-f0-9]{128}$/.test(event.sig || '')) {
+      !Array.isArray(event.tags) || JSON.stringify(event.tags) !== JSON.stringify(unsigned.tags)) {
     throw new Error('Amber returned a signed event that does not match the pending request.');
   }
-  const serialized = JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]);
-  const expectedId = await sha256Hex(new TextEncoder().encode(serialized));
-  if (expectedId !== event.id) throw new Error('The returned NIP-55 event ID does not match its signed fields.');
+  if (!(await verifyNostrEvent(event))) {
+    throw new Error('Amber returned an event with an invalid Nostr event ID or Schnorr signature.');
+  }
   return event;
 }
 
@@ -1055,8 +1054,8 @@ async function replicateRecord(record) {
   if (!stored?.blob) throw new Error('The original file is not present in this browser. Re-attach it from a trusted source.');
   const actualHash = await sha256Hex(stored.blob);
   if (actualHash !== record.fileHash) throw new Error('Local file integrity check failed; upload stopped.');
-  const provider = getActiveSigner();
-  const authorization = await createUploadAuthorization(provider, settings.servers, [record.fileHash]);
+  const { signer: provider, pubkey: expectedPubkey } = await requireCurrentIdentity();
+  const authorization = await createUploadAuthorization(provider, settings.servers, [record.fileHash], { expectedPubkey });
   const results = await Promise.allSettled(settings.servers.map((server) => uploadBlob(server, stored.blob, provider, { authorization })));
   const verified = results.filter((result) => result.status === 'fulfilled').map((result) => result.value.server);
   if (!verified.length) throw new Error(results.map((result) => result.status === 'rejected' ? result.reason.message : '').filter(Boolean).join(' '));
@@ -1367,10 +1366,7 @@ async function runNsiteSetupChecks() {
 
   let signerOk = false;
   try {
-    const signer = getActiveSigner();
-    if (typeof signer.getPublicKey !== 'function') throw new Error('The active Nostr signer does not expose getPublicKey().');
-    const pubkey = await signer.getPublicKey();
-    if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
+    const { pubkey } = await requireCurrentIdentity();
     signerOk = true;
     const signerLabel = nostrAccount?.signerMode === 'nip55' ? 'Amber NIP-55 identity linked' : 'NIP-07 browser signer detected';
     rows.push({ title: 'Nostr signer', detail: signerLabel + ' · pubkey …' + pubkey.slice(-8) + '. No signing request was made; Amber approval occurs only when an event needs signing.', ok: true });
@@ -1476,12 +1472,13 @@ async function runNsitePublication() {
       await verifyRecord(record);
       if (!(record.replicas || []).length) throw new Error(`“${record.title}” has no currently reachable replica. Replicate it successfully before publishing the public catalogue.`);
     }
-    const provider = getActiveSigner();
+    const { signer: provider, pubkey: expectedPubkey } = await requireCurrentIdentity();
     resultElement.textContent = 'Preparing static site and catalogue snapshot…';
     const assets = await prepareNsiteAssets();
     resultElement.textContent = `Uploading and verifying ${assets.length} site assets…`;
     const result = await publishNsite({
       provider,
+      expectedPubkey,
       serverValues: settings.servers,
       relayValues: settings.relays,
       assets,
