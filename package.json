@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check public/app.js && node --check public/core.js && node --check public/blossom.js && node --check public/discovery.js && node --check public/nostr-import.js"
+    "check": "node --check public/app.js && node --check public/core.js && node --check public/blossom.js && node --check public/discovery.js && node --check public/nostr-import.js && node --check public/sw.js"
   },
   "devDependencies": {
     "@noble/curves": "1.8.2"
