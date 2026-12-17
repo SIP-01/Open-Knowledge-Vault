@@ -1,5 +1,5 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays, buildNip55RequestUri } from './blossom.js';
+import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays, fetchNip11Info, buildNip55RequestUri } from './blossom.js';
 import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -165,7 +165,9 @@ function createNip55Provider() {
         if (unsigned.kind === 24242) {
           const expiration = Number(cached.event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'expiration')?.[1] || 0);
           if (!Number.isSafeInteger(expiration) || expiration <= Math.floor(Date.now() / 1000) + 15) {
-            throw new Error('The saved Amber upload authorization has expired. Retry the upload to request a fresh approval.');
+            const remaining = completed.filter((entry) => entry !== cached);
+            sessionStorage.setItem(NIP55_COMPLETE_KEY, JSON.stringify({ events: remaining }));
+            throw new Error('The saved Amber upload authorization has expired. Press the action again to approve a fresh one.');
           }
         }
         return signed;
@@ -380,9 +382,11 @@ function renderRelayDirectoryResults(items) {
     const monitor = item.monitorCount ? item.monitorCount + ' monitor report(s)' : 'Configured relay';
     const reportTime = item.lastReportedAt ? new Date(item.lastReportedAt * 1000).toLocaleString() : 'No directory timestamp';
     const sourceCount = item.sourceCount ? item.sourceCount + ' directory source(s)' : '';
-    const nip11 = [item.name, item.software, item.version].filter(Boolean).join(' · ');
+    const nip11 = [item.software, item.version].filter(Boolean).join(' · ');
+    const supported = item.supportedNips?.length ? 'NIPs ' + item.supportedNips.slice(0, 10).join(', ') : '';
+    const limits = item.limitations?.auth_required ? 'auth required' : item.limitations?.payment_required ? 'payment required' : '';
     const description = item.description ? String(item.description).slice(0, 140) : '';
-    meta.textContent = [nip11, monitor, sourceCount, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'monitor RTT ' + item.rttOpenMs + ' ms' : '', description].filter(Boolean).join(' · ');
+    meta.textContent = [nip11, monitor, sourceCount, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'monitor RTT ' + item.rttOpenMs + ' ms' : '', supported, limits, item.nip11Source, description].filter(Boolean).join(' · ');
     copy.append(title, meta);
     const status = document.createElement('span');
     status.className = 'relay-live-state ' + (item.live ? 'live' : 'unverified');
@@ -1297,7 +1301,20 @@ async function discoverPublicRelays() {
     const tested = await Promise.all(candidates.slice(0, 24).map(async (candidate) => {
       try {
         const probe = await probeNostrRelay(candidate.url, { timeoutMs: 5000 });
-        return { ...candidate, live: true, latencyMs: probe.latencyMs };
+        let nip11 = null;
+        try { nip11 = await fetchNip11Info(candidate.url, { timeoutMs: 5000 }); } catch { /* NIP-11 may be blocked by CORS or disabled. */ }
+        return {
+          ...candidate,
+          live: true,
+          latencyMs: probe.latencyMs,
+          name: nip11?.name || candidate.name || '',
+          description: nip11?.description || candidate.description || '',
+          software: nip11?.software || candidate.software || '',
+          version: nip11?.version || candidate.version || '',
+          supportedNips: nip11?.supportedNips?.length ? nip11.supportedNips : candidate.supportedNips || [],
+          limitations: nip11?.limitation || {},
+          nip11Source: nip11?.source || (candidate.nip11Source || 'NIP-66 monitor report only'),
+        };
       } catch (error) {
         return { ...candidate, live: false, probeError: error.message };
       }
