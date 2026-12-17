@@ -1,6 +1,6 @@
 # Ecosystem integration
 
-**Status:** first-party entry points and architecture references are being integrated across Orbstr, Dsearch and SIP-dashboard. This document describes the intended boundaries and current integration scope; it is not evidence that the companion apps ingest or replicate Vault data.
+**Status:** OKV Catalog Export v1 is defined as draft spec 0.1.0 in [the interoperability specification](interoperability-spec.md), with a committed JSON Schema and metadata-only fixture. The companion-app entry-point PRs remain unmerged; they do not yet provide Vault event ingestion or replica monitoring.
 
 ## Role in the ecosystem
 
@@ -47,18 +47,21 @@ Open Knowledge Vault (OKV) is the preservation and publication workspace. It is 
 - Keep provider claims, live measurements and user attestations separate.
 - Keep Anna's Archive references as historical/source references only. This integration does not scrape, bulk-download, mirror or distribute its copyrighted collections or unauthorized mirrors.
 
-## Companion entry points
+## Companion entry points and deployment state
 
-- Orbstr: `https://orbstr.vercel.app/vault`
-- Dsearch: `https://dsearch.com/knowledge-vault`
-- SIP-dashboard: Vault tab is hash-routed from the Dashboard's root URL; it is informational until live Vault telemetry is separately implemented.
-- Vault application: `https://open-knowledge-vault-sip-01.vercel.app`
-- Canonical repository: `https://github.com/SIP-01/Open-Knowledge-Vault`
+The companion routes below are present on their feature branches but are **not production entry points until the respective PR is merged and deployed**:
 
-## Future implementation gates
+- Orbstr: proposed route `/vault` — [PR #23](https://github.com/SIP-01/Orbstr/pull/23).
+- Dsearch: proposed route `/knowledge-vault` — [PR #12](https://github.com/SIP-01/Dsearch/pull/12). The branch router places this route before the NIP-19 catch-all, and the branch includes a route smoke test.
+- SIP-dashboard: proposed informational Vault tab — [PR #5](https://github.com/SIP-01/SIP-dashboard/pull/5).
+- Vault application: [current application URL](https://open-knowledge-vault-sip-01.vercel.app).
+- Canonical repository: [SIP-01/Open-Knowledge-Vault](https://github.com/SIP-01/Open-Knowledge-Vault).
 
-- [ ] Define and test a rights-aware, source-preserving Vault metadata/event discovery adapter before adding it to search results.
-- [ ] Decide a versioned, interoperable Nsite/Vault discovery contract without changing SIP-01 kind 39697 semantics.
-- [ ] Add independent read-only gateway/Blossom probes to the SIP dashboard and show timestamps, endpoint and evidence.
-- [ ] Add cross-repository conformance fixtures for any shared Vault reference format.
+## Implementation status and remaining gates
+
+- [x] Define OKV Catalog Export v1 as a draft contract, with a JSON Schema and metadata-only fixture.
+- [ ] Add automated schema/conformance tests and fixture reuse across the four repositories.
+- [ ] Implement a read-only Dsearch Nsite/catalogue discovery adapter that preserves source, signer, hash and rights provenance.
+- [ ] Add independent read-only Nsite gateway and Blossom checks to the SIP dashboard, showing target, last-checked time, method and evidence.
+- [ ] Add a reviewed Orbstr capability profile for Vault service discovery; keep privileged actions disabled by default.
 - [ ] Add end-to-end relay and Blossom restore tests using only public-domain, openly licensed or explicitly authorized fixture files.
