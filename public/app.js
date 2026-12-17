@@ -1,6 +1,7 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub, verifyNostrEvent } from './core.js';
 import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays, fetchNip11Info, buildNip55RequestUri } from './blossom.js';
 import { searchMetadata } from './discovery.js';
+import { searchNostrPublications } from './nostr-import.js';
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'open-knowledge-vault.catalog.v1';
@@ -730,6 +731,8 @@ function sourceLabel(provider) {
     crossref: 'CROSSREF · PUBLIC BIBLIOGRAPHIC METADATA',
     'project-gutenberg': 'PROJECT GUTENBERG · CATALOGUE METADATA',
     'internet-archive': 'INTERNET ARCHIVE · ITEM METADATA ONLY',
+    nostrxiv: 'NOSTRXIV · SIGNED NOSTR PUBLICATION',
+    'nostr-archive': 'NOSTR ARCHIVE · SIGNED NOSTR PUBLICATION',
   })[provider] || String(provider || 'PUBLIC INDEX').toUpperCase();
 }
 
@@ -869,10 +872,12 @@ async function runMetadataSearch(loadMore = false) {
   $('#discoveryStatus').textContent = loadMore ? 'Loading the next metadata page…' : 'Searching public metadata…';
   renderDiscovery();
   try {
-    const result = await searchMetadata(provider, query, {
-      cursor: loadMore ? discoveryState.nextToken : null,
-      perPage: 20,
-    });
+    const result = provider === 'nostr'
+      ? await searchNostrPublications(query, settings.readRelays, { verifyEvent: verifyNostrEvent })
+      : await searchMetadata(provider, query, {
+        cursor: loadMore ? discoveryState.nextToken : null,
+        perPage: 20,
+      });
     discoveryState.provider = provider;
     discoveryState.query = query;
     discoveryState.results = loadMore
@@ -880,7 +885,7 @@ async function runMetadataSearch(loadMore = false) {
       : result.records;
     discoveryState.nextToken = result.nextToken;
     discoveryState.total = result.total;
-    const providerName = provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : provider === 'project-gutenberg' ? 'Project Gutenberg' : 'Internet Archive';
+    const providerName = provider === 'nostr' ? 'Nostr Archive / nostrXiv relays' : provider === 'openalex' ? 'OpenAlex' : provider === 'crossref' ? 'Crossref' : provider === 'project-gutenberg' ? 'Project Gutenberg' : provider === 'internet-archive' ? 'Internet Archive' : 'Public metadata';
     $('#discoveryStatus').textContent = discoveryState.results.length
       ? `Loaded ${discoveryState.results.length} metadata records from ${providerName}. Full-text content was not downloaded.`
       : 'No records matched that search. Try another title, author or subject.';
