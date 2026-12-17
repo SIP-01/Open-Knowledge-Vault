@@ -313,6 +313,40 @@ export async function discoverNip66Relays(relayValue, {
     .map((item) => ({ ...item, sourceRelay: result.relay, directoryPartial: result.partial === true }));
 }
 
+export async function fetchNip11Info(relayValue, {
+  fetchImpl = fetch,
+  timeoutMs = 6500,
+} = {}) {
+  const relay = new URL(normalizeRelayUrl(relayValue, { secureOnly: true }));
+  relay.protocol = 'https:';
+  relay.hash = '';
+  relay.search = '';
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const response = await fetchImpl(relay.toString(), {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'application/nostr+json, application/json;q=0.9' },
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!response.ok) throw new Error('NIP-11 returned HTTP ' + response.status + '.');
+    const info = await response.json();
+    if (!info || typeof info !== 'object' || Array.isArray(info)) throw new Error('NIP-11 response was not a JSON object.');
+    return {
+      name: typeof info.name === 'string' ? info.name.slice(0, 100) : '',
+      description: typeof info.description === 'string' ? info.description.slice(0, 500) : '',
+      software: typeof info.software === 'string' ? info.software.slice(0, 200) : '',
+      version: typeof info.version === 'string' ? info.version.slice(0, 80) : '',
+      supportedNips: Array.isArray(info.supported_nips) ? info.supported_nips.filter(Number.isSafeInteger) : [],
+      limitation: info.limitation && typeof info.limitation === 'object' ? info.limitation : {},
+      source: 'self-reported NIP-11',
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function probeNostrRelay(relayValue, { WebSocketImpl = globalThis.WebSocket, timeoutMs = 7000 } = {}) {
   const relayUrl = normalizeRelayUrl(relayValue);
   if (typeof WebSocketImpl !== 'function') throw new Error('WebSocket is not available in this browser.');
