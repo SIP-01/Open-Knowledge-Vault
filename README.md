@@ -15,7 +15,7 @@ Open Knowledge Vault is an independent, rights-aware preservation workspace for 
 - **Rights gates:** unknown rights are metadata-only. File attachments and replication require a recognized rights basis and an explicit attestation for the exact file.
 - **Local-first storage:** catalogue metadata stays in the browser; original file bytes are held in IndexedDB. No central account or database is required.
 - **Integrity:** SHA-256 fingerprints for every attached file. Uploads are read back and hashed before a replica is counted.
-- **Blossom compatibility:** BUD-13 support is discovered with `OPTIONS` first. The client falls back to BUD-02 `PUT /upload` when path-based upload is not advertised. Both paths use scoped, short-lived BUD-11 authorization.
+- **Blossom compatibility:** BUD-13 support is discovered with `OPTIONS` first. The client falls back to BUD-02 `PUT /upload` when path-based upload is not advertised. Both paths use scoped, short-lived BUD-11 authorization. A BUD-03 helper can read your kind-10063 server list from a relay and place HTTPS origins into the editable setup field; suggestions are never auto-trusted or auto-saved.
 - **Nostr publication:** NIP-07 signing without exposing an `nsec`; a NIP-5A named-site manifest (kind `35128`) plus an immutable manifest snapshot (kind `5128`). A read-only readiness check probes the signer, Blossom read endpoint and Nostr WebSocket relays before publication; it does not sign or upload.
 - **Nsite addressing:** canonical base36 named-site URLs are generated from the signing pubkey, `d` identifier and configurable gateway hostname.
 - **Static and offline:** Vercel-compatible static output and a service-worker shell cache for offline access to already cached application assets.
