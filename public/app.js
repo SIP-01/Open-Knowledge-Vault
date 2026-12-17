@@ -1551,6 +1551,7 @@ async function prepareNsiteAssets() {
     ['/core.js', 'text/javascript; charset=utf-8'],
     ['/blossom.js', 'text/javascript; charset=utf-8'],
     ['/discovery.js', 'text/javascript; charset=utf-8'],
+    ['/nostr-import.js', 'text/javascript; charset=utf-8'],
     ['/app.js', 'text/javascript; charset=utf-8'],
     ['/sw.js', 'text/javascript; charset=utf-8'],
     ['/favicon.svg', 'image/svg+xml'],
