@@ -4,22 +4,23 @@ import { readFile } from 'node:fs/promises';
 
 const appSource = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const serviceWorkerSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+const staticImports = appSource.split(/\r?\n/).filter((line) => line.trimStart().startsWith('import '));
 
 test('optional discovery and network features stay out of the initial static module graph', () => {
   for (const moduleName of ['blossom', 'discovery', 'nostr-import']) {
-    assert.doesNotMatch(
-      appSource,
-      new RegExp("^\\\\s*import\\\\s+.*['\\\"]\\\\./" + moduleName + "\\\\.js['\\\"]", 'm'),
+    assert.equal(
+      staticImports.some((line) => line.includes(`./${moduleName}.js`)),
+      false,
       moduleName + '.js should load only when its feature is used'
     );
-    assert.match(
-      appSource,
-      new RegExp("import\\\\(['\\\"]\\\\./" + moduleName + "\\\\.js['\\\"]\\\\)"),
+    assert.equal(
+      appSource.includes(`import('./${moduleName}.js')`),
+      true,
       moduleName + '.js should be available through a lazy import'
     );
-    assert.doesNotMatch(
-      serviceWorkerSource,
-      new RegExp("['\\\"]/" + moduleName + "\\\\.js['\\\"]"),
+    assert.equal(
+      serviceWorkerSource.includes(`'/${moduleName}.js'`) || serviceWorkerSource.includes(`"/${moduleName}.js"`),
+      false,
       moduleName + '.js should not be downloaded during offline shell installation'
     );
   }
