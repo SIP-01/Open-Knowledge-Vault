@@ -766,8 +766,8 @@ function loadSettings() {
     const stored = JSON.parse(savedValue || '{}');
     return resolveNetworkSettings(stored, { hasSavedSettings: savedValue !== null });
   } catch {
-    // A corrupted settings record should not leave a first-run user without useful starter choices.
-    return resolveNetworkSettings({}, { hasSavedSettings: false });
+    // A corrupted saved record should never silently restore upload or public write destinations.
+    return resolveNetworkSettings({}, { hasSavedSettings: true });
   }
 }
 
