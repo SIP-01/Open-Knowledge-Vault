@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-knowledge-vault-shell-v15';
+const CACHE_NAME = 'open-knowledge-vault-shell-v16';
 const SHELL = [
   '/',
   '/index.html',

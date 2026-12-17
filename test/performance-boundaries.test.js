@@ -32,10 +32,10 @@ const indexSource = await readFile(new URL('../public/index.html', import.meta.u
 test('network onboarding exposes editable free Blossom starters and relay discovery routes', () => {
   for (const value of [
     'https://blossom.nostr.build',
-    'https://blossom.oslim.dev',
-    'https://blossom.nodana.app',
+    'https://cdn.nostrcheck.me',
+    'https://nostr-check.me/',
     'https://blossomservers.com/',
-    'https://nsite.lol/sites?sort=name',
+    'https://4w57928ut8j4xqfht7rg8jjd1m5w711rj071k8owy38twjrg3g0xrelay-finde.nsite.lol/',
     'https://nostrmap.com/find/',
     'https://lnvps.net/apps',
     'id="addBlossomStarters"',
@@ -46,6 +46,10 @@ test('network onboarding exposes editable free Blossom starters and relay discov
   ]) {
     assert.ok(indexSource.includes(value), `Expected onboarding UI to contain ${value}`);
   }
+  assert.ok(indexSource.includes('Lotus · blossom.oslim.dev'));
+  assert.ok(indexSource.includes('PAID PERSONAL STORAGE'));
+  assert.ok(!indexSource.includes('blossom.nodana.app'));
+  assert.ok(!indexSource.includes('Nodana hosted Blossom'));
 });
 
 test('brand home link does not override its visible accessible name', () => {

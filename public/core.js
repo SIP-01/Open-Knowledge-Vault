@@ -2,7 +2,7 @@ export const CATALOG_SCHEMA_VERSION = 1;
 
 export const STARTER_BLOSSOM_SERVERS = Object.freeze([
   'https://blossom.nostr.build',
-  'https://blossom.oslim.dev',
+  'https://cdn.nostrcheck.me',
 ]);
 
 export const STARTER_READ_RELAYS = Object.freeze([

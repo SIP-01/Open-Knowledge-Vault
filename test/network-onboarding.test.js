@@ -13,6 +13,8 @@ test('a fresh OKV install starts with editable Blossom and Nostr relay suggestio
   assert.deepEqual(settings.readRelays, STARTER_READ_RELAYS);
   assert.deepEqual(settings.relays, STARTER_WRITE_RELAYS);
   assert.equal(settings.servers.length >= 2, true);
+  assert.ok(settings.servers.includes('https://cdn.nostrcheck.me'));
+  assert.ok(settings.servers.includes('https://blossom.nostr.build'));
   assert.equal(settings.readRelays.length >= 2, true);
   assert.equal(settings.relays.length >= 2, true);
 });
