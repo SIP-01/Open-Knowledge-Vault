@@ -168,16 +168,17 @@ function parseBlossomServerEvent(event, expectedPubkey, sourceRelay = '') {
   };
 }
 
-export async function fetchUserBlossomServerList(relayValue, pubkey, options = {}) {
+export async function fetchUserBlossomServerList(relayValue, pubkey, { subscriptionId = 'open-knowledge-vault-servers', ...options } = {}) {
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
-  const result = await queryRelayEvents(relayValue, 'okv-bud03-' + Math.random().toString(36).slice(2), {
+  const result = await queryRelayEvents(relayValue, subscriptionId, {
     kinds: [10063],
     authors: [pubkey],
     limit: 10,
   }, options);
   const candidates = [];
   for (const event of result.events) {
-    if (event.kind !== 10063 || event.pubkey !== pubkey || !(await eventIdMatches(event))) continue;
+    if (event.kind !== 10063 || event.pubkey !== pubkey) continue;
+    if (!(await eventIdMatches(event))) throw new Error('The BUD-03 event ID does not match its signed fields.');
     const parsed = parseBlossomServerEvent(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
@@ -219,16 +220,17 @@ function parseNip65Event(event, expectedPubkey, sourceRelay = '') {
   };
 }
 
-export async function fetchUserNip65RelayList(relayValue, pubkey, options = {}) {
+export async function fetchUserNip65RelayList(relayValue, pubkey, { subscriptionId = 'open-knowledge-vault-relays', ...options } = {}) {
   if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('A valid 64-character Nostr public key is required.');
-  const result = await queryRelayEvents(relayValue, 'okv-nip65-' + Math.random().toString(36).slice(2), {
+  const result = await queryRelayEvents(relayValue, subscriptionId, {
     kinds: [10002],
     authors: [pubkey],
     limit: 10,
   }, options);
   const candidates = [];
   for (const event of result.events) {
-    if (event.kind !== 10002 || event.pubkey !== pubkey || !(await eventIdMatches(event))) continue;
+    if (event.kind !== 10002 || event.pubkey !== pubkey) continue;
+    if (!(await eventIdMatches(event))) throw new Error('The NIP-65 event ID does not match its signed fields.');
     const parsed = parseNip65Event(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
@@ -244,12 +246,13 @@ export async function fetchUserWriteRelays(relayValue, pubkey, options = {}) {
 
 export async function discoverNip66Relays(relayValue, {
   WebSocketImpl = globalThis.WebSocket,
+  subscriptionId = 'open-knowledge-vault-nip66',
   timeoutMs = 10000,
   limit = 160,
   sinceSeconds = 30 * 24 * 60 * 60,
 } = {}) {
   const since = Math.max(0, Math.floor(Date.now() / 1000) - sinceSeconds);
-  const result = await queryRelayEvents(relayValue, 'okv-nip66-' + Math.random().toString(36).slice(2), {
+  const result = await queryRelayEvents(relayValue, subscriptionId, {
     kinds: [30166],
     since,
     limit,
