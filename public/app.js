@@ -1236,7 +1236,7 @@ async function discoverBlossomServers() {
     const { pubkey } = await requireCurrentIdentity();
     const results = await Promise.allSettled(relays.map((relay) => fetchUserBlossomServerList(relay, pubkey)));
     const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly)
-      .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt);
+      .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt || left.eventId.localeCompare(right.eventId));
     const failed = results.filter((result) => result.status === 'rejected').length;
     const invalidEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
     if (!lists.length) {
