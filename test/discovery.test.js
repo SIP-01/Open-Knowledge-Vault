@@ -7,6 +7,8 @@ import {
   searchCrossref,
   normalizeGutenbergBook,
   searchGutenberg,
+  normalizeInternetArchiveItem,
+  searchInternetArchive,
   searchMetadata,
 } from '../public/discovery.js';
 import { normalizeCatalog, canDistribute } from '../public/core.js';
@@ -134,6 +136,80 @@ test('Gutendex search paginates only within the trusted Gutendex host', async ()
   }), /pagination only supports links from gutendex/i);
 });
 
+test('Internet Archive records become metadata-only and preserve only a safe item-page pointer', () => {
+  const record = normalizeInternetArchiveItem({
+    identifier: 'frankenstein-example',
+    title: 'Frankenstein: The Modern Prometheus',
+    creator: ['Mary Shelley', 'Archive editor'],
+    year: 1818,
+    mediatype: 'texts',
+    collection: ['opensource', 'americana'],
+    download: 'https://archive.org/download/frankenstein-example/frankenstein.pdf',
+  });
+  assert.equal(record.title, 'Frankenstein: The Modern Prometheus');
+  assert.deepEqual(record.authors, ['Mary Shelley', 'Archive editor']);
+  assert.equal(record.year, '1818');
+  assert.equal(record.identifier, 'IA:frankenstein-example');
+  assert.equal(record.sourceUrl, 'https://archive.org/details/frankenstein-example');
+  assert.equal(record.openAccessUrl, '');
+  assert.equal(record.sourceProvider, 'internet-archive');
+  assert.match(record.notes, /no files, download URLs or full-text content were copied/i);
+  assert.equal(record.license, 'unknown');
+  assert.equal(record.distributionAllowed, false);
+  assert.equal(record.fileHash, undefined);
+  assert.equal(record.download, undefined);
+  assert.throws(() => normalizeInternetArchiveItem({ identifier: '../private', title: 'Unsafe' }), /invalid item identifier/i);
+});
+
+test('Internet Archive metadata search bounds results, restricts mediatype and paginates safely', async () => {
+  let requested;
+  const fetchImpl = async (url) => {
+    requested = new URL(url);
+    return new Response(JSON.stringify({
+      response: {
+        numFound: 53,
+        docs: [
+          { identifier: 'frankenstein-01', title: 'Frankenstein', creator: 'Mary Shelley', year: '1818', mediatype: 'texts' },
+        ],
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const result = await searchInternetArchive('Frankenstein', { cursor: '2', perPage: 500, fetchImpl });
+  assert.equal(requested.origin, 'https://archive.org');
+  assert.equal(requested.pathname, '/advancedsearch.php');
+  assert.equal(requested.searchParams.get('rows'), '50');
+  assert.equal(requested.searchParams.get('page'), '2');
+  assert.match(requested.searchParams.get('q'), /mediatype:texts/);
+  assert.match(requested.searchParams.get('q'), /title:/);
+  assert.match(requested.searchParams.get('q'), /creator:/);
+  assert.deepEqual(requested.searchParams.getAll('fl[]'), [
+    'identifier', 'title', 'creator', 'year', 'date', 'mediatype', 'collection',
+  ]);
+  assert.equal(result.provider, 'internet-archive');
+  assert.equal(result.total, 53);
+  assert.equal(result.nextToken, '3');
+  assert.equal(result.records[0].sourceProvider, 'internet-archive');
+  assert.equal(result.records[0].openAccessUrl, '');
+  await assert.rejects(() => searchInternetArchive('Frankenstein', {
+    cursor: 'https://attacker.example/1',
+    fetchImpl: async () => { throw new Error('fetch must not run'); },
+  }), /invalid Internet Archive metadata page/i);
+});
+
+test('Internet Archive is routed by the metadata provider selector', async () => {
+  const result = await searchMetadata('internet-archive', 'Frankenstein', {
+    fetchImpl: async () => new Response(JSON.stringify({
+      response: {
+        numFound: 1,
+        docs: [{ identifier: 'ia-frankenstein', title: 'Frankenstein', creator: 'Mary Shelley', year: 1818 }],
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  });
+  assert.equal(result.provider, 'internet-archive');
+  assert.equal(result.records[0].identifier, 'IA:ia-frankenstein');
+  assert.equal(result.records[0].distributionAllowed, false);
+});
+
 test('search metadata rejects unknown providers and short queries', async () => {
   await assert.rejects(() => searchMetadata('unknown', 'books'), /unsupported metadata provider/i);
   await assert.rejects(() => searchOpenAlex('x', { fetchImpl: async () => { throw new Error('should not fetch'); } }), /at least two characters/i);
@@ -163,4 +239,8 @@ test('imported OpenAlex and Crossref metadata survives catalogue normalization w
   assert.equal(catalog.records[1].sourceProvider, 'crossref');
   assert.equal(canDistribute(catalog.records[0]), false);
   assert.equal(canDistribute(catalog.records[1]), false);
+  const internetArchive = normalizeInternetArchiveItem({ identifier: 'sample-ia', title: 'Sample IA Record' });
+  const withInternetArchive = normalizeCatalog({ schemaVersion: 1, records: [{ ...internetArchive, id: 'ia-sample' }] });
+  assert.equal(withInternetArchive.records[0].sourceProvider, 'internet-archive');
+  assert.equal(canDistribute(withInternetArchive.records[0]), false);
 });
