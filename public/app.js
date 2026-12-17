@@ -259,6 +259,7 @@ async function processNip55Callback() {
     try {
       await verifyNip55SignedEvent(event, pending.unsigned);
       saveNip55CompletedEvent({ state, unsigned: pending.unsigned, event, createdAt: Date.now() });
+      sessionStorage.removeItem(NIP55_PENDING_KEY);
       history.replaceState(null, '', location.pathname + location.hash);
       showToast('Amber approved the signing request. Return to the action and press it again to continue.');
     } catch (error) {
@@ -374,11 +375,14 @@ function renderRelayDirectoryResults(items) {
     const copy = document.createElement('div');
     copy.className = 'relay-directory-copy';
     const title = document.createElement('strong');
-    title.textContent = item.url;
+    title.textContent = (item.name ? item.name + ' · ' : '') + item.url;
     const meta = document.createElement('small');
     const monitor = item.monitorCount ? item.monitorCount + ' monitor report(s)' : 'Configured relay';
     const reportTime = item.lastReportedAt ? new Date(item.lastReportedAt * 1000).toLocaleString() : 'No directory timestamp';
-    meta.textContent = [monitor, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'reported open RTT ' + item.rttOpenMs + ' ms' : ''].filter(Boolean).join(' · ');
+    const sourceCount = item.sourceCount ? item.sourceCount + ' directory source(s)' : '';
+    const nip11 = [item.name, item.software, item.version].filter(Boolean).join(' · ');
+    const description = item.description ? String(item.description).slice(0, 140) : '';
+    meta.textContent = [nip11, monitor, sourceCount, reportTime, item.rttOpenMs !== null && item.rttOpenMs !== undefined ? 'monitor RTT ' + item.rttOpenMs + ' ms' : '', description].filter(Boolean).join(' · ');
     copy.append(title, meta);
     const status = document.createElement('span');
     status.className = 'relay-live-state ' + (item.live ? 'live' : 'unverified');
@@ -418,9 +422,9 @@ function handleRelayDirectoryAction(event) {
 
 function addStarterReadRelays() {
   const form = $('#settingsForm');
-  const added = addRelayValues(form.elements.readRelays, STARTER_READ_RELAYS);
-  setText('#relayDirectoryStatus', 'Added ' + added + ' starter read-relay suggestion(s). These are starting points, not trusted or guaranteed operators.');
-  showToast('Starter read relays added. Test them before relying on them.');
+  form.elements.readRelays.value = STARTER_READ_RELAYS.join('\n');
+  setText('#relayDirectoryStatus', 'Starter read relays loaded as editable suggestions. Test them from this browser before relying on them.');
+  showToast('Starter read relays loaded. Test them before relying on them.');
 }
 
 async function testConfiguredRelays() {
@@ -1036,6 +1040,7 @@ async function replicateRecord(record) {
   for (const server of verified) merged.set(server, { server, verifiedAt: Date.now() });
   record.replicas = [...merged.values()];
   saveCatalog();
+  try { sessionStorage.removeItem(NIP55_COMPLETE_KEY); sessionStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional session cache. */ }
   const failed = results.length - verified.length;
   return `Verified ${verified.length} replica(s)${failed ? `; ${failed} server(s) failed` : ''}.`;
 }
@@ -1081,7 +1086,7 @@ async function handleRecordAction(event) {
 function populateSettingsForm() {
   const form = $('#settingsForm');
   form.elements.servers.value = settings.servers.join('\n');
-  form.elements.readRelays.value = settings.readRelays.join('\n');
+  form.elements.readRelays.value = (settings.readRelays.length ? settings.readRelays : STARTER_READ_RELAYS).join('\n');
   form.elements.relays.value = settings.relays.join('\n');
   form.elements.siteId.value = settings.siteId;
   form.elements.siteTitle.value = settings.siteTitle;
@@ -1318,19 +1323,21 @@ async function runNsiteSetupChecks() {
   $('#nsiteSetupState').textContent = 'CHECKING';
   const form = $('#settingsForm');
   const servers = [...new Set(splitLines(form.elements.servers.value))];
-  const relays = [...new Set(splitLines(form.elements.relays.value))];
+  const readRelays = [...new Set(splitLines(form.elements.readRelays.value))];
+  const writeRelays = [...new Set(splitLines(form.elements.relays.value))];
   const rows = [];
 
   let signerOk = false;
   try {
     const signer = getActiveSigner();
-    if (typeof signer.getPublicKey !== 'function') throw new Error('The NIP-07 extension does not expose getPublicKey().');
+    if (typeof signer.getPublicKey !== 'function') throw new Error('The active Nostr signer does not expose getPublicKey().');
     const pubkey = await signer.getPublicKey();
     if (!/^[a-f0-9]{64}$/.test(pubkey || '')) throw new Error('The signer returned an invalid public key.');
     signerOk = true;
-    rows.push({ title: 'NIP-07 signer', detail: 'Unlocked signer detected · pubkey …' + pubkey.slice(-8) + '. No signing request was made.', ok: true });
+    const signerLabel = nostrAccount?.signerMode === 'nip55' ? 'Amber NIP-55 identity linked' : 'NIP-07 browser signer detected';
+    rows.push({ title: 'Nostr signer', detail: signerLabel + ' · pubkey …' + pubkey.slice(-8) + '. No signing request was made; Amber approval occurs only when an event needs signing.', ok: true });
   } catch (error) {
-    rows.push({ title: 'NIP-07 signer', detail: error.message || 'Unlock a NIP-07 compatible browser signer.', ok: false });
+    rows.push({ title: 'Nostr signer', detail: error.message || 'Connect a NIP-07 or NIP-55 signer.', ok: false });
   }
 
   if (!servers.length) {
@@ -1357,19 +1364,30 @@ async function runNsiteSetupChecks() {
     });
   }
 
-  if (!relays.length) {
-    rows.push({ title: 'Nostr relays', detail: 'Add at least one wss:// relay. No event was published.', ok: false });
+  if (!readRelays.length) {
+    rows.push({ title: 'Read / discovery relays', detail: 'No bootstrap relays configured. NIP-65 and BUD-03 discovery will be unavailable.', ok: false });
   } else {
-    const relayResults = await Promise.allSettled(relays.map((relay) => probeNostrRelay(relay)));
-    relayResults.forEach((result, index) => {
+    const readResults = await Promise.allSettled(readRelays.map((relay) => probeNostrRelay(relay)));
+    readResults.forEach((result, index) => {
       rows.push(result.status === 'fulfilled'
-        ? { title: result.value.relay, detail: 'WebSocket handshake succeeded. No event was published.', ok: true }
-        : { title: relays[index], detail: result.reason?.message || 'Relay handshake failed.', ok: false });
+        ? { title: 'READ · ' + result.value.relay, detail: 'WebSocket handshake passed in ' + result.value.latencyMs + ' ms.', ok: true }
+        : { title: 'READ · ' + readRelays[index], detail: result.reason?.message || 'Read relay handshake failed.', ok: false });
+    });
+  }
+
+  if (!writeRelays.length) {
+    rows.push({ title: 'Write / publish relays', detail: 'Add at least one wss:// relay to receive Nsite events. No event was published.', ok: false });
+  } else {
+    const writeResults = await Promise.allSettled(writeRelays.map((relay) => probeNostrRelay(relay)));
+    writeResults.forEach((result, index) => {
+      rows.push(result.status === 'fulfilled'
+        ? { title: 'WRITE · ' + result.value.relay, detail: 'WebSocket handshake passed in ' + result.value.latencyMs + ' ms. Write authorization is not tested.', ok: true }
+        : { title: 'WRITE · ' + writeRelays[index], detail: result.reason?.message || 'Write relay handshake failed.', ok: false });
     });
   }
 
   const storageOk = rows.some((row) => row.title.startsWith('https://') && row.ok);
-  const relaysOk = rows.some((row) => (row.title.startsWith('wss://') || row.title.startsWith('ws://')) && row.ok);
+  const relaysOk = rows.some((row) => row.title.startsWith('WRITE · ') && row.ok);
   const allReady = signerOk && storageOk && relaysOk;
   renderSetupResults(rows, allReady ? 'READY TO PUBLISH' : 'NEEDS ATTENTION');
   button.disabled = false;
@@ -1420,7 +1438,7 @@ async function runNsitePublication() {
       await verifyRecord(record);
       if (!(record.replicas || []).length) throw new Error(`“${record.title}” has no currently reachable replica. Replicate it successfully before publishing the public catalogue.`);
     }
-    const provider = getNostrExtension();
+    const provider = getActiveSigner();
     resultElement.textContent = 'Preparing static site and catalogue snapshot…';
     const assets = await prepareNsiteAssets();
     resultElement.textContent = `Uploading and verifying ${assets.length} site assets…`;
@@ -1455,6 +1473,7 @@ async function runNsitePublication() {
     setText('#metricStatus', 'PUBLISHED');
     setText('#metricStatusCaption', 'Nsite manifest acknowledged by relay(s)');
     prereq.textContent = 'The site snapshot is published. Later edits require another publication.';
+    try { sessionStorage.removeItem(NIP55_COMPLETE_KEY); sessionStorage.removeItem(NIP55_PENDING_KEY); } catch { /* Optional session cache. */ }
   } catch (error) {
     resultElement.classList.add('error');
     resultElement.textContent = error.message || 'Nsite publication failed.';
