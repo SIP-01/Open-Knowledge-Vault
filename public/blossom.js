@@ -296,7 +296,7 @@ export async function discoverNip66Relays(relayValue, {
     let relay;
     try { relay = normalizeRelayUrl(dTag[1], { secureOnly: true }); }
     catch { continue; }
-    const network = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'n')?.[1] || 'unknown';
+    const network = event.tags.find((tag) => Array.isArray(tag) && tag[0] === 'n')?.[1] || '';
     const numberTag = (name) => {
       const value = Number(event.tags.find((tag) => Array.isArray(tag) && tag[0] === name)?.[1]);
       return Number.isFinite(value) && value >= 0 ? value : null;
@@ -325,7 +325,7 @@ export async function discoverNip66Relays(relayValue, {
     };
     if (!existing.monitorPubkeys.includes(event.pubkey)) existing.monitorPubkeys.push(event.pubkey);
     existing.monitorCount = existing.monitorPubkeys.length;
-    if (!existing.networkTypes.includes(network)) existing.networkTypes.push(network);
+    if (network && !existing.networkTypes.includes(network)) existing.networkTypes.push(network);
     if (event.created_at > existing.lastReportedAt ||
         (event.created_at === existing.lastReportedAt && (!existing.lastEventId || event.id < existing.lastEventId))) {
       existing.lastReportedAt = event.created_at;
