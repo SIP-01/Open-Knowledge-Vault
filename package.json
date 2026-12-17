@@ -6,6 +6,6 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test",
-    "check": "node --check public/app.js && node --check public/core.js && node --check public/blossom.js"
+    "check": "node --check public/app.js && node --check public/core.js && node --check public/blossom.js && node --check public/discovery.js"
   }
 }
