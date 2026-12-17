@@ -115,6 +115,19 @@ test('one BUD-11 token can be scoped to several hashes and explicitly configured
 });
 
 
+test('BUD-11 authorization rejects a signer that returns a different account public key', async () => {
+  const wrongAccountSigner = { signEvent: (unsigned) => makeSignedEvent(unsigned, 3) };
+  await assert.rejects(
+    () => createUploadAuthorization(
+      wrongAccountSigner,
+      ['https://blossom.example'],
+      ['a'.repeat(64)],
+      { expectedPubkey: testPubkey(1) },
+    ),
+    /different Nostr account/i,
+  );
+});
+
 test('relay publisher rejects cleanly when the socket closes before an OK acknowledgement', async () => {
   class CloseBeforeAckSocket {
     constructor() {
