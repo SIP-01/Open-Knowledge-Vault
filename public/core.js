@@ -426,6 +426,7 @@ export function normalizeCatalog(value) {
       subjects: Array.isArray(record.subjects) ? [...new Set(record.subjects.map((subject) => String(subject).trim().slice(0, 100)).filter(Boolean))].slice(0, 20) : [],
       sourceRecordId: String(record.sourceRecordId || '').slice(0, 300),
       sourceMetadataLicense: String(record.sourceMetadataLicense || '').slice(0, 200),
+      venue: String(record.venue || '').trim().slice(0, 200),
       usCopyrightStatus: ['reported-public-domain-us', 'reported-copyrighted', 'unknown'].includes(record.usCopyrightStatus) ? record.usCopyrightStatus : 'unknown',
       license: Object.hasOwn(LICENSES, record.license) ? record.license : 'unknown',
       rightsEvidence: normalizeProvenanceUrl(record.rightsEvidence, 'rights evidence', title),
