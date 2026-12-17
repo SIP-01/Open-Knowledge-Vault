@@ -127,6 +127,7 @@ export async function normalizeNostrPublication(event, { verifyEvent = verifyNos
     ].filter(Boolean).join(' '),
     sourceProvider: profile.provider,
     sourceRecordId: coordinate,
+    venue,
     sourceMetadataLicense: 'No metadata reuse license asserted by the Nostr publisher.',
     subjects,
     sourceEventId: event.id,
@@ -183,7 +184,7 @@ export async function searchNostrPublications(query, relayValues, {
         ...record.authors,
         record.identifier,
         ...record.subjects,
-        record.notes,
+        record.venue,
       ].join(' ').toLocaleLowerCase();
       if (!haystack.includes(searchTerm)) continue;
 
