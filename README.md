@@ -2,6 +2,8 @@
 
 **Preserve what belongs to everyone. Verify every copy.**
 
+**Live site:** https://open-knowledge-vault-sip-01.vercel.app · [CI status](https://github.com/SIP-01/Open-Knowledge-Vault/actions/workflows/ci.yml)
+
 Open Knowledge Vault is an independent, rights-aware preservation workspace for public-domain, openly licensed and explicitly authorized knowledge. It gives an individual or community operator a local catalogue, content-integrity checks, independent Blossom replicas and a signed Nsite publication path.
 
 > This is preservation software, not a copy or continuation of Anna's Archive or any other shadow library. It does not scrape, mirror, download or redistribute their collections. Unclear-rights works remain metadata-only; binary preservation requires an explicit rights basis and an attestation from the uploader.
