@@ -679,7 +679,7 @@ function makeAction(label, symbol, recordId, action, extraClass = '') {
 }
 
 function recordMatches(record, query) {
-  const haystack = [record.title, ...(record.authors || []), ...(record.subjects || []), record.identifier, record.sourceCoordinate, record.year, record.notes, record.sourceUrl, record.rightsEvidence, record.fileName, record.fileHash]
+  const haystack = [record.title, ...(record.authors || []), ...(record.subjects || []), record.venue, record.identifier, record.sourceCoordinate, record.year, record.notes, record.sourceUrl, record.rightsEvidence, record.fileName, record.fileHash]
     .join(' ').toLowerCase();
   return haystack.includes(query.toLowerCase());
 }
