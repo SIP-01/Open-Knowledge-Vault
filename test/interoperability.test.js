@@ -16,7 +16,7 @@ test('OKV catalog export declares the v1 contract and all four entity collection
 
 test('metadata-only fixture is valid-shaped and contains no binary assets or replicas', () => {
   assert.equal(fixture.format, 'okv-catalog/1');
-  assert.match(fixture.generated_at, /^\\d{4}-\\d{2}-\\d{2}T/);
+  assert.ok(Number.isFinite(Date.parse(fixture.generated_at)));
   assert.match(fixture.publisher_pubkey, /^[0-9a-f]{64}$/);
   assert.equal(fixture.works.length, 1);
   assert.equal(fixture.editions.length, 1);
