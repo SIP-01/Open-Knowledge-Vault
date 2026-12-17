@@ -136,7 +136,9 @@
       <label class="field field-wide">Blossom servers <small>One HTTPS origin per line. Use at least two independent operators for redundancy.</small><textarea name="servers" rows="4" placeholder="https://blossom-one.example&#10;https://blossom-two.example"></textarea>
         <div class="server-discovery-tools"><button class="button button-outline button-small" id="discoverBlossomServers" type="button">Discover my BUD-03 servers ↗</button><small id="serverDiscoveryStatus">Reads your kind-10063 list from the configured relays. Suggestions are not auto-saved or trusted.</small></div>
       </label>
-      <label class="field field-wide">Nostr relays <small>One WebSocket relay URL per line.</small><textarea name="relays" rows="4" placeholder="wss://relay-one.example&#10;wss://relay-two.example"></textarea></label>
+      <label class="field field-wide">Nostr relays <small>One WebSocket relay URL per line. Include at least one bootstrap relay before using discovery.</small><textarea name="relays" rows="4" placeholder="wss://relay-one.example&#10;wss://relay-two.example"></textarea>
+        <div class="server-discovery-tools"><button class="button button-outline button-small" id="discoverNostrRelays" type="button">Discover my NIP-65 relays ↗</button><small id="relayDiscoveryStatus">Reads your kind-10002 relay list from the configured relays. Suggestions are not auto-saved or trusted.</small></div>
+      </label>
       <div class="form-grid compact-grid">
         <label class="field">Nsite identifier <small>1–13 lowercase characters</small><input name="siteId" maxlength="13" value="vault" required /></label>
         <label class="field">Nsite title<input name="siteTitle" maxlength="100" value="Open Knowledge Vault" required /></label>
