@@ -197,6 +197,17 @@ test('Nsite preflight reports Blossom read access and BUD-13 capability without 
   assert.deepEqual(calls.map((item) => item.method), ['GET', 'OPTIONS']);
 });
 
+
+test('Blossom server read checks time out instead of hanging the setup wizard', async () => {
+  const neverResponds = (_url, options = {}) => new Promise((_resolve, reject) => {
+    options.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+  });
+  await assert.rejects(
+    () => probeBlossomServer('https://blossom.example', { fetchImpl: neverResponds, timeoutMs: 15 }),
+    /did not answer the read probe within 15 ms/i
+  );
+});
+
 test('Nsite preflight does not claim BUD-02 is verified when BUD-13 is not advertised', async () => {
   const fetchImpl = async (_url, options = {}) => {
     if (options.method === 'GET') return new Response(null, { status: 404 });
