@@ -181,7 +181,7 @@ test('named-site gateway URL follows the NIP-5A 50-character base36 pubkey addre
   assert.equal(url.hostname.endsWith('.nsite.lol'), true);
   assert.equal(url.hostname.split('.')[0].length, 55);
   assert.equal(url.hostname.split('.')[0].slice(50), 'vault');
-  assert.throws(() => buildNamedSiteUrl('bad-key', 'vault', 'nsite.lol'), /64-character public key/i);
+  assert.throws(() => buildNamedSiteUrl('bad-key', 'vault', 'nsite.lol'), /64-character .*public key/i);
   assert.throws(() => buildNamedSiteUrl(pubkey, 'Invalid', 'nsite.lol'), /valid Nsite identifier/i);
   assert.throws(() => buildNamedSiteUrl(pubkey, 'vault', 'https://evil.example/path'), /hostname only/i);
 });
