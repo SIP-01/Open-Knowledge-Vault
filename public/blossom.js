@@ -70,7 +70,8 @@ export async function probeBlossomServer(serverValue, { fetchImpl = fetch, timeo
   const server = normalizeBlossomServer(serverValue);
   const probeHash = '0'.repeat(64);
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), Math.max(100, timeoutMs)) : null;
+  const timeoutDuration = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 5000;
+  const timeout = controller ? setTimeout(() => controller.abort(), timeoutDuration) : null;
   try {
     let response;
     try {
@@ -82,7 +83,7 @@ export async function probeBlossomServer(serverValue, { fetchImpl = fetch, timeo
       });
     } catch (error) {
       if (controller?.signal.aborted) {
-        throw new Error(`${server.origin} did not answer the read probe within ${timeoutMs} ms.`);
+        throw new Error(`${server.origin} did not answer the read probe within ${timeoutDuration} ms.`);
       }
       throw new Error(`${server.origin} could not be reached from this browser (network or CORS): ${error.message || 'request blocked'}.`);
     }
