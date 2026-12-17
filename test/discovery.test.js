@@ -5,6 +5,8 @@ import {
   normalizeCrossrefWork,
   searchOpenAlex,
   searchCrossref,
+  normalizeGutenbergBook,
+  searchGutenberg,
   searchMetadata,
 } from '../public/discovery.js';
 import { normalizeCatalog, canDistribute } from '../public/core.js';
@@ -64,19 +66,72 @@ test('OpenAlex search uses bounded page sizes and returns a next cursor', async 
   assert.equal(result.records[0].sourceProvider, 'openalex');
 });
 
-test('Crossref search uses offset pagination and excludes abstract from select fields', async () => {
+test('Crossref search uses deep cursor pagination and excludes abstracts from selected fields', async () => {
   let requested;
   const fetchImpl = async (url) => {
     requested = new URL(url);
     return new Response(JSON.stringify({
-      message: { 'total-results': 45, items: [{ DOI: '10.1/test', title: ['Work'] }] },
+      message: {
+        'total-results': 45,
+        'next-cursor': 'deep-page-token',
+        items: Array.from({ length: 20 }, (_, index) => ({ DOI: `10.1/test-${index}`, title: [`Work ${index}`] })),
+      },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
-  const result = await searchCrossref('open archives', { offset: 20, perPage: 20, fetchImpl });
-  assert.equal(requested.searchParams.get('offset'), '20');
+  const result = await searchCrossref('open archives', { cursor: 'resume-token', perPage: 20, fetchImpl });
+  assert.equal(requested.searchParams.get('cursor'), 'resume-token');
   assert.equal(requested.searchParams.get('rows'), '20');
+  assert.equal(requested.searchParams.get('offset'), null);
   assert.equal(requested.searchParams.get('select').includes('abstract'), false);
-  assert.equal(result.nextToken, '21');
+  assert.equal(result.nextToken, 'deep-page-token');
+  assert.equal(result.records.length, 20);
+});
+
+test('Project Gutenberg metadata stays metadata-only and distinguishes US copyright status', () => {
+  const record = normalizeGutenbergBook({
+    id: 1342,
+    title: 'Pride and Prejudice',
+    authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+    subjects: ['England -- Social life and customs -- 19th century'],
+    bookshelves: ['Best Books Ever Listings'],
+    languages: ['en'],
+    copyright: false,
+    formats: {
+      'text/plain; charset=us-ascii': 'https://www.gutenberg.org/cache/epub/1342/pg1342.txt',
+      'application/epub+zip': 'https://www.gutenberg.org/ebooks/1342.epub.images',
+    },
+  });
+  assert.equal(record.title, 'Pride and Prejudice');
+  assert.equal(record.authors[0], 'Austen, Jane');
+  assert.equal(record.identifier, 'PG:1342');
+  assert.equal(record.sourceProvider, 'project-gutenberg');
+  assert.equal(record.usCopyrightStatus, 'reported-public-domain-us');
+  assert.equal(record.license, 'unknown');
+  assert.equal(record.distributionAllowed, false);
+  assert.equal(record.fileHash, undefined);
+});
+
+test('Gutendex search paginates only within the trusted Gutendex host', async () => {
+  let requested;
+  const fetchImpl = async (url) => {
+    requested = new URL(url);
+    return new Response(JSON.stringify({
+      count: 40,
+      next: 'https://gutendex.com/books/?search=history&page=2',
+      results: [{ id: 1342, title: 'Pride and Prejudice', authors: [], copyright: false, formats: {} }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const result = await searchGutenberg('history', { fetchImpl });
+  assert.equal(requested.origin, 'https://gutendex.com');
+  assert.equal(result.nextToken, 'https://gutendex.com/books/?search=history&page=2');
+  assert.equal(result.records[0].sourceProvider, 'project-gutenberg');
+  await assert.rejects(() => searchGutenberg('history', {
+    cursor: 'https://attacker.example/steal',
+    fetchImpl: async (url) => {
+      assert.equal(String(url).startsWith('https://gutendex.com/'), true);
+      throw new Error('test guard reached');
+    },
+  }), /only supports paginated links from gutendex/i);
 });
 
 test('search metadata rejects unknown providers and short queries', async () => {
