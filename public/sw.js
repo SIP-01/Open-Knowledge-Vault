@@ -1,13 +1,10 @@
-const CACHE_NAME = 'open-knowledge-vault-shell-v12';
+const CACHE_NAME = 'open-knowledge-vault-shell-v13';
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css',
   '/core.js',
-  '/blossom.js',
   '/app.js',
-  '/discovery.js',
-  '/nostr-import.js',
   '/catalog.json',
   '/favicon.svg',
   '/brand/okv-mark.svg',

@@ -1,7 +1,37 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId, buildNamedSiteUrl, encodeNpub, verifyNostrEvent } from './core.js';
-import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization, probeBlossomServer, probeNostrRelay, fetchUserBlossomServerList, fetchUserNip65RelayList, discoverNip66Relays, fetchNip11Info, buildNip55RequestUri } from './blossom.js';
-import { searchMetadata } from './discovery.js';
-import { searchNostrPublications } from './nostr-import.js';
+let blossomModulePromise;
+let discoveryModulePromise;
+let nostrImportModulePromise;
+
+function loadBlossom() {
+  if (!blossomModulePromise) {
+    blossomModulePromise = import('./blossom.js').catch((error) => {
+      blossomModulePromise = null;
+      throw error;
+    });
+  }
+  return blossomModulePromise;
+}
+
+function loadDiscovery() {
+  if (!discoveryModulePromise) {
+    discoveryModulePromise = import('./discovery.js').catch((error) => {
+      discoveryModulePromise = null;
+      throw error;
+    });
+  }
+  return discoveryModulePromise;
+}
+
+function loadNostrImport() {
+  if (!nostrImportModulePromise) {
+    nostrImportModulePromise = import('./nostr-import.js').catch((error) => {
+      nostrImportModulePromise = null;
+      throw error;
+    });
+  }
+  return nostrImportModulePromise;
+}
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'open-knowledge-vault.catalog.v1';
@@ -95,7 +125,7 @@ function nip55CallbackUrl(resultName, state) {
   return callback.toString();
 }
 
-function beginNip55PublicKeyRequest() {
+async function beginNip55PublicKeyRequest() {
   const currentPending = readNip55StoredValue(NIP55_PENDING_KEY);
   if (currentPending?.action === 'sign_event' && Date.now() - Number(currentPending.createdAt || 0) <= 10 * 60 * 1000) {
     throw new Error('An Amber signing request is already in progress. Approve or reject that request before reconnecting.');
@@ -111,6 +141,7 @@ function beginNip55PublicKeyRequest() {
     throw new Error('Session storage is unavailable; the Android signer return flow cannot be secured.');
   }
   const callbackUrl = nip55CallbackUrl('nostr55_pubkey', state);
+  const { buildNip55RequestUri } = await loadBlossom();
   const request = buildNip55RequestUri({ type: 'get_public_key', callbackUrl });
   setText('#accountInlineStatus', 'Opening Amber. Approve the public-key request, then return to this page.');
   location.href = request;
@@ -207,6 +238,7 @@ function createNip55Provider() {
         throw new Error('Session storage is unavailable; the Android signing return flow cannot be secured.');
       }
       const callbackUrl = nip55CallbackUrl('nostr55_event', state);
+      const { buildNip55RequestUri } = await loadBlossom();
       const request = buildNip55RequestUri({
         type: 'sign_event',
         payload: JSON.stringify(unsigned),
@@ -222,13 +254,13 @@ function createNip55Provider() {
   };
 }
 
-function getActiveSigner() {
+async function getActiveSigner() {
   if (nostrAccount?.signerMode === 'nip55') return createNip55Provider();
   if (typeof window !== 'undefined' && window.nostr &&
       typeof window.nostr.getPublicKey === 'function' && typeof window.nostr.signEvent === 'function') {
     return window.nostr;
   }
-  return getNostrExtension();
+  return (await loadBlossom()).getNostrExtension();
 }
 
 async function processNip55Callback() {
@@ -291,7 +323,7 @@ async function processNip55Callback() {
 }
 
 async function requireCurrentIdentity(preferredMode = '') {
-  const signer = preferredMode === 'nip07' ? window.nostr : preferredMode === 'nip55' ? createNip55Provider() : getActiveSigner();
+  const signer = preferredMode === 'nip07' ? window.nostr : preferredMode === 'nip55' ? createNip55Provider() : await getActiveSigner();
   if (!signer || typeof signer.getPublicKey !== 'function' || typeof signer.signEvent !== 'function') {
     throw new Error('No compatible signer is available. Install a NIP-07 browser extension or use Amber on Android.');
   }
@@ -315,7 +347,7 @@ async function connectNostrAccount() {
   status.textContent = 'Requesting your public key from the selected Nostr signer. No private key is requested.';
   try {
     if (!window.nostr && /Android/i.test(navigator.userAgent)) {
-      beginNip55PublicKeyRequest();
+      await beginNip55PublicKeyRequest();
       return;
     }
     await requireCurrentIdentity('nip07');
@@ -332,14 +364,14 @@ async function connectNostrAccount() {
   }
 }
 
-function connectAmberAccount() {
+async function connectAmberAccount() {
   try {
     if (!/Android/i.test(navigator.userAgent)) {
       setText('#accountInlineStatus', 'Amber NIP-55 is designed for Android. Use a NIP-07 browser extension here, or open this PWA on Android.');
       showToast("Amber NIP-55 handoff is available on Android.", "error");
       return;
     }
-    beginNip55PublicKeyRequest();
+    await beginNip55PublicKeyRequest();
   } catch (error) {
     setText('#accountInlineStatus', error.message || 'Could not start the Amber connection.');
     showToast(error.message || 'Could not start Amber connection.', 'error');
@@ -495,6 +527,7 @@ async function testConfiguredRelays() {
   }
   button.disabled = true;
   button.textContent = 'Testing WebSocket…';
+  const { probeNostrRelay } = await loadBlossom();
   const results = await Promise.all([...byUrl.values()].map(async (item) => {
     try {
       const probe = await probeNostrRelay(item.url, { timeoutMs: 5500 });
@@ -873,8 +906,8 @@ async function runMetadataSearch(loadMore = false) {
   renderDiscovery();
   try {
     const result = provider === 'nostr'
-      ? await searchNostrPublications(query, settings.readRelays, { verifyEvent: verifyNostrEvent })
-      : await searchMetadata(provider, query, {
+      ? await (await loadNostrImport()).searchNostrPublications(query, settings.readRelays, { verifyEvent: verifyNostrEvent })
+      : await (await loadDiscovery()).searchMetadata(provider, query, {
         cursor: loadMore ? discoveryState.nextToken : null,
         perPage: 20,
       });
@@ -1125,6 +1158,7 @@ async function replicateRecord(record) {
   const actualHash = await sha256Hex(stored.blob);
   if (actualHash !== record.fileHash) throw new Error('Local file integrity check failed; upload stopped.');
   const { signer: provider, pubkey: expectedPubkey } = await requireCurrentIdentity();
+  const { createUploadAuthorization, uploadBlob } = await loadBlossom();
   const authorization = await createUploadAuthorization(provider, settings.servers, [record.fileHash], { expectedPubkey });
   const results = await Promise.allSettled(settings.servers.map((server) => uploadBlob(server, stored.blob, provider, { authorization })));
   const verified = results.filter((result) => result.status === 'fulfilled').map((result) => result.value.server);
@@ -1283,6 +1317,7 @@ async function discoverBlossomServers() {
   status.textContent = 'Querying your own BUD-03 event on ' + relays.length + ' bootstrap relay(s)…';
   try {
     const { pubkey } = await requireCurrentIdentity();
+    const { fetchUserBlossomServerList } = await loadBlossom();
     const results = await Promise.allSettled(relays.map((relay) => fetchUserBlossomServerList(relay, pubkey)));
     const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly && !result.value.emptyOnly)
       .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt || left.eventId.localeCompare(right.eventId));
@@ -1324,6 +1359,7 @@ async function discoverNostrRelays() {
   status.textContent = 'Querying your NIP-65 list across ' + bootstrap.length + ' discovery source(s)…';
   try {
     const { pubkey } = await requireCurrentIdentity();
+    const { fetchUserNip65RelayList } = await loadBlossom();
     const results = await Promise.allSettled(bootstrap.map((relay) => fetchUserNip65RelayList(relay, pubkey)));
     const lists = results.filter((result) => result.status === 'fulfilled' && result.value && !result.value.invalidOnly && !result.value.emptyOnly)
       .map((result) => result.value).sort((left, right) => right.createdAt - left.createdAt || left.eventId.localeCompare(right.eventId));
@@ -1367,6 +1403,7 @@ async function discoverPublicRelays() {
   button.textContent = 'Searching NIP-66…';
   status.textContent = 'Reading public kind-30166 monitor reports from ' + bootstrap.length + ' directory relay(s)…';
   try {
+    const { discoverNip66Relays, probeNostrRelay, fetchNip11Info } = await loadBlossom();
     const results = await Promise.allSettled(bootstrap.map((relay) => discoverNip66Relays(relay, { limit: 180, timeoutMs: 7000 })));
     const failed = results.filter((result) => result.status === 'rejected').length;
     const invalidMonitorEvents = results.reduce((count, result) => count + (result.status === 'fulfilled' ? Number(result.value?.invalidEventCount || 0) : 0), 0);
@@ -1476,6 +1513,7 @@ async function runNsiteSetupChecks() {
   const readRelays = [...new Set(splitLines(form.elements.readRelays.value))];
   const writeRelays = [...new Set(splitLines(form.elements.relays.value))];
   const rows = [];
+  const { probeBlossomServer, probeNostrRelay } = await loadBlossom();
 
   let signerOk = false;
   try {
@@ -1607,6 +1645,7 @@ async function runNsitePublication() {
     resultElement.textContent = 'Preparing static site and catalogue snapshot…';
     const assets = await prepareNsiteAssets();
     resultElement.textContent = `Uploading and verifying ${assets.length} site assets…`;
+    const { publishNsite } = await loadBlossom();
     const result = await publishNsite({
       provider,
       expectedPubkey,
