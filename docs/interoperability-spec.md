@@ -89,7 +89,7 @@ Rights evidence URLs and public asset references MUST be reviewed before publica
 
 The Vault publishes its static site as a NIP-5A Nsite. A named Vault site uses kind 35128 with its d identifier; a snapshot uses kind 5128. The Nsite manifest MUST include the path and content hash for the public catalogue file (normally catalog.json) along with the other site assets.
 
-A snapshot MUST follow NIP-5A's requirements: copy the source manifest's path tags, carry the same aggregate x hash and reference the source site coordinate with an a tag. The catalogue itself MUST NOT contain its own final snapshot event ID if doing so would create a circular hash dependency. Consumers discover the manifest and snapshot first, then retrieve the catalogue asset by the hash in the manifest.
+A snapshot MUST follow NIP-5A's requirements: copy the source manifest's path tags, carry the same aggregate x hash and reference the source site coordinate with an a tag. If the source manifest has an A tag, the snapshot MUST copy it unchanged; if the source manifest has no A tag, the snapshot SHOULD omit it. The catalogue itself MUST NOT contain its own final snapshot event ID if doing so would create a circular hash dependency. Consumers discover the manifest and snapshot first, then retrieve the catalogue asset by the hash in the manifest.
 
 NIP-5A is a static-site publication mechanism. It is not the Work/Edition/Asset data model and does not provide permanent storage guarantees.
 
