@@ -359,6 +359,36 @@ test('BUD-03 discovery ignores events not authored by the requested pubkey', asy
   assert.deepEqual(servers, []);
 });
 
+test('BUD-03 discovery rejects an event with a valid ID but an invalid Schnorr signature', async () => {
+  const pubkey = testPubkey(1);
+  const event = await makeBuds03Event(1, [['server', 'https://blossom.example']]);
+  event.sig = '00'.repeat(64);
+
+  class InvalidSignatureSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-servers', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-servers']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) { for (const handler of this.listeners.get(type) || []) handler(payload); }
+    send() {}
+    close() {}
+  }
+
+  await assert.rejects(
+    () => fetchUserBlossomServers('wss://relay.example', pubkey, { WebSocketImpl: InvalidSignatureSocket }),
+    /Schnorr signature is invalid/i,
+  );
+});
+
 test('BUD-03 discovery rejects an event whose id does not match its signed fields', async () => {
   const pubkey = testPubkey(1);
   const event = await makeBuds03Event(1, [['server', 'https://blossom.example']]);
@@ -464,6 +494,36 @@ test('NIP-65 relay discovery rejects event IDs that do not match event fields', 
   );
 });
 
+test('NIP-65 discovery rejects an event with a valid ID but an invalid Schnorr signature', async () => {
+  const pubkey = testPubkey(1);
+  const event = await makeNip65Event(1, [['r', 'wss://forged.example', 'write']]);
+  event.sig = '00'.repeat(64);
+
+  class InvalidSignatureSocket {
+    constructor() {
+      this.listeners = new Map();
+      queueMicrotask(() => {
+        this.emit('open', {});
+        this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-relays', event]) });
+        this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-relays']) });
+      });
+    }
+    addEventListener(type, handler) {
+      const handlers = this.listeners.get(type) || [];
+      handlers.push(handler);
+      this.listeners.set(type, handlers);
+    }
+    emit(type, payload) { for (const handler of this.listeners.get(type) || []) handler(payload); }
+    send() {}
+    close() {}
+  }
+
+  await assert.rejects(
+    () => fetchUserNip65RelayList('wss://bootstrap.example', pubkey, { WebSocketImpl: InvalidSignatureSocket }),
+    /Schnorr signature is invalid/i,
+  );
+});
+
 test('NIP-65 discovery separates read and write relay roles from both-marker and unmarked tags', async () => {
   const pubkey = testPubkey(1);
   const event = await makeNip65Event(1, [
@@ -525,7 +585,7 @@ test('NIP-65 discovery chooses the newest valid replaceable event from one relay
   assert.equal(result.eventId, newer.id);
 });
 
-test('NIP-66 directory discovery returns unique secure relay candidates with monitor metadata', async () => {
+test('NIP-66 discovery preserves Tor candidates and rejects unsigned monitor reports', async () => {
   const eventA = await makeSignedEvent({
     kind: 30166, created_at: TEST_NOW + 100,
     content: JSON.stringify({ name: 'Relay One', software: 'strfry', version: '1.0' }),
@@ -535,12 +595,24 @@ test('NIP-66 directory discovery returns unique secure relay candidates with mon
     kind: 30166, created_at: TEST_NOW + 110, content: '',
     tags: [['d', 'wss://relay-one.example/'], ['n', 'clearnet'], ['rtt-open', '38'], ['N', '65']],
   }, 2);
+  const torEvent = await makeSignedEvent({
+    kind: 30166, created_at: TEST_NOW + 120, content: '',
+    tags: [['d', 'wss://relay-onion.example/'], ['n', 'tor'], ['rtt-open', '55'], ['R', 'auth']],
+  }, 4);
+  const forgedEvent = await makeSignedEvent({
+    kind: 30166, created_at: TEST_NOW + 130, content: '',
+    tags: [['d', 'wss://relay-one.example/'], ['n', 'clearnet'], ['rtt-open', '12']],
+  }, 5);
+  forgedEvent.sig = '00'.repeat(64);
+
   class DirectorySocket {
     constructor() {
       this.listeners = new Map();
       queueMicrotask(() => {
         this.emit('open', {});
-        for (const event of [eventA, eventB]) this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-nip66', event]) });
+        for (const event of [eventA, eventB, torEvent, forgedEvent]) {
+          this.emit('message', { data: JSON.stringify(['EVENT', 'open-knowledge-vault-nip66', event]) });
+        }
         this.emit('message', { data: JSON.stringify(['EOSE', 'open-knowledge-vault-nip66']) });
       });
     }
@@ -554,14 +626,19 @@ test('NIP-66 directory discovery returns unique secure relay candidates with mon
     close() {}
   }
   const result = await discoverNip66Relays('wss://directory.example', { WebSocketImpl: DirectorySocket });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].url, 'wss://relay-one.example/');
-  assert.equal(result[0].monitorCount, 2);
-  assert.equal(result[0].rttOpenMs, 38);
-  assert.equal(result[0].rttReadMs, null);
-  assert.deepEqual(result[0].supportedNips, [65]);
-  assert.deepEqual(result[0].relayTypes, []);
-  assert.equal(result[0].name, 'Relay One');
-  assert.equal(result[0].software, 'strfry');
-  assert.equal(result[0].version, '1.0');
+  assert.equal(result.length, 2);
+  const clearnet = result.find((item) => item.url === 'wss://relay-one.example/');
+  const tor = result.find((item) => item.url === 'wss://relay-onion.example/');
+  assert.ok(clearnet);
+  assert.ok(tor);
+  assert.equal(clearnet.monitorCount, 2);
+  assert.equal(clearnet.rttOpenMs, 38);
+  assert.equal(clearnet.rttReadMs, null);
+  assert.deepEqual(clearnet.supportedNips, [65]);
+  assert.deepEqual(clearnet.relayTypes, []);
+  assert.equal(clearnet.name, 'Relay One');
+  assert.equal(clearnet.software, 'strfry');
+  assert.equal(clearnet.version, '1.0');
+  assert.deepEqual(tor.networkTypes, ['tor']);
+  assert.deepEqual(tor.requirements, ['auth']);
 });
