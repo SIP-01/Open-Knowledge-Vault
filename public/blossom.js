@@ -289,22 +289,49 @@ export async function discoverNip66Relays(relayValue, {
       const value = Number(event.tags.find((tag) => Array.isArray(tag) && tag[0] === name)?.[1]);
       return Number.isFinite(value) && value >= 0 ? value : null;
     };
+    let nip11 = {};
+    try {
+      const parsed = event.content ? JSON.parse(event.content) : {};
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) nip11 = parsed;
+    } catch { /* NIP-11 content is optional; the relay's tags still provide discovery hints. */ }
     const existing = byUrl.get(relay) || {
       url: relay,
       monitorCount: 0,
       lastReportedAt: 0,
       rttOpenMs: null,
+      rttReadMs: null,
+      rttWriteMs: null,
       supportedNips: [],
+      relayTypes: [],
+      requirements: [],
       monitorPubkeys: [],
+      name: '',
+      description: '',
+      software: '',
+      version: '',
     };
     if (!existing.monitorPubkeys.includes(event.pubkey)) existing.monitorPubkeys.push(event.pubkey);
     existing.monitorCount = existing.monitorPubkeys.length;
     if (event.created_at >= existing.lastReportedAt) {
       existing.lastReportedAt = event.created_at;
       existing.rttOpenMs = numberTag('rtt-open');
-      existing.supportedNips = event.tags
+      existing.rttReadMs = numberTag('rtt-read');
+      existing.rttWriteMs = numberTag('rtt-write');
+      const taggedNips = event.tags
         .filter((tag) => Array.isArray(tag) && tag[0] === 'N' && /^\d+$/.test(tag[1] || ''))
         .map((tag) => Number(tag[1]));
+      existing.supportedNips = taggedNips.length ? taggedNips :
+        (Array.isArray(nip11.supported_nips) ? nip11.supported_nips.filter(Number.isSafeInteger) : []);
+      existing.relayTypes = event.tags
+        .filter((tag) => Array.isArray(tag) && tag[0] === 'T' && typeof tag[1] === 'string')
+        .map((tag) => tag[1]);
+      existing.requirements = event.tags
+        .filter((tag) => Array.isArray(tag) && tag[0] === 'R' && typeof tag[1] === 'string')
+        .map((tag) => tag[1]);
+      existing.name = typeof nip11.name === 'string' ? nip11.name.slice(0, 100) : existing.name;
+      existing.description = typeof nip11.description === 'string' ? nip11.description.slice(0, 500) : existing.description;
+      existing.software = typeof nip11.software === 'string' ? nip11.software.slice(0, 200) : existing.software;
+      existing.version = typeof nip11.version === 'string' ? nip11.version.slice(0, 80) : existing.version;
     }
     byUrl.set(relay, existing);
   }
