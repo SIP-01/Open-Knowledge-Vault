@@ -1,5 +1,6 @@
 import { LICENSES, CATALOG_SCHEMA_VERSION, canDistribute, validateRecord, sha256Hex, normalizeCatalog, validateNamedSiteId } from './core.js';
 import { getNostrExtension, uploadBlob, publishNsite, createUploadAuthorization } from './blossom.js';
+import { searchMetadata } from './discovery.js';
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'open-knowledge-vault.catalog.v1';
@@ -11,6 +12,7 @@ let activeFilter = 'all';
 let settings = { servers: [], relays: [], siteId: 'vault', siteTitle: 'Open Knowledge Vault' };
 let editingRecordId = null;
 let toastTimer;
+let discoveryState = { provider: 'openalex', query: '', results: [], nextToken: null, total: null, loading: false };
 
 function showToast(message, type = 'success') {
   const toast = $('#toast');
@@ -201,6 +203,133 @@ function visibleRecords() {
     if (activeFilter === 'replicated' && !(record.replicas || []).length) return false;
     return true;
   });
+}
+
+function metadataDuplicate(record) {
+  if (record.sourceProvider && record.sourceRecordId && records.some((item) =>
+    item.sourceProvider === record.sourceProvider && item.sourceRecordId === record.sourceRecordId
+  )) return true;
+  const doi = (value) => String(value || '').replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:/i, '').trim().toLowerCase();
+  const incomingDoi = doi(record.identifier);
+  return Boolean(incomingDoi && /^10\./.test(incomingDoi) && records.some((item) =>
+    doi(item.identifier) === incomingDoi
+  ));
+}
+
+function importMetadataRecord(record) {
+  if (metadataDuplicate(record)) {
+    showToast('This work is already in your catalogue (matched by source ID or DOI).');
+    return;
+  }
+  const imported = {
+    ...record,
+    id: crypto.randomUUID(),
+    license: 'unknown',
+    distributionAllowed: false,
+    fileName: '',
+    fileSize: null,
+    mimeType: '',
+    fileHash: '',
+    replicas: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  records.push(imported);
+  if (!saveCatalog()) {
+    records = records.filter((item) => item.id !== imported.id);
+    return;
+  }
+  renderDiscovery();
+  showToast('Bibliographic metadata imported. The underlying work remains metadata-only until its rights are verified.');
+}
+
+function renderDiscovery() {
+  const container = $('#discoveryResults');
+  if (!container) return;
+  container.replaceChildren();
+  $('#discoveryCount').textContent = discoveryState.total === null
+    ? (discoveryState.results.length ? `${discoveryState.results.length} results loaded` : '')
+    : `${discoveryState.total.toLocaleString()} matching records`;
+
+  for (const result of discoveryState.results) {
+    const card = document.createElement('article');
+    card.className = 'discovery-card';
+    const copy = document.createElement('div');
+    copy.className = 'discovery-copy';
+    const title = document.createElement('h3');
+    title.textContent = result.title;
+    const meta = document.createElement('p');
+    meta.textContent = `${result.authors?.slice(0, 4).join(', ') || 'Author not indexed'}${result.year ? ` · ${result.year}` : ''}${result.identifier ? ` · ${result.identifier}` : ''}`;
+    const source = document.createElement('p');
+    source.className = 'discovery-source';
+    source.textContent = `${result.sourceProvider === 'openalex' ? 'OPENALEX · CC0 METADATA' : 'CROSSREF · PUBLIC METADATA'} · METADATA ONLY`;
+    copy.append(title, meta, source);
+    if (result.openAccessUrl || result.sourceUrl) {
+      const links = document.createElement('div');
+      links.className = 'record-links';
+      for (const [label, href] of [['Work record ↗', result.sourceUrl], ['Possible open-access location ↗', result.openAccessUrl]]) {
+        if (!href) continue;
+        const link = document.createElement('a');
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = label;
+        links.append(link);
+      }
+      copy.append(links);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'discovery-actions';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button button-small button-outline';
+    const exists = metadataDuplicate(result);
+    button.disabled = exists;
+    button.textContent = exists ? 'Already catalogued' : '+ Add metadata';
+    button.addEventListener('click', () => importMetadataRecord(result));
+    actions.append(button);
+    card.append(copy, actions);
+    container.append(card);
+  }
+  $('#discoveryMore').hidden = !discoveryState.nextToken || discoveryState.loading;
+  $('#discoverySearch').disabled = discoveryState.loading;
+  $('#discoveryProvider').disabled = discoveryState.loading;
+  $('#discoveryQuery').disabled = discoveryState.loading;
+}
+
+async function runMetadataSearch(loadMore = false) {
+  const query = $('#discoveryQuery').value.trim();
+  const provider = $('#discoveryProvider').value;
+  if (query.length < 2) {
+    showToast('Enter at least two characters to search public metadata.', 'error');
+    return;
+  }
+  if (loadMore && !discoveryState.nextToken) return;
+  discoveryState.loading = true;
+  $('#discoveryStatus').textContent = loadMore ? 'Loading the next metadata page…' : 'Searching public metadata…';
+  renderDiscovery();
+  try {
+    const result = await searchMetadata(provider, query, {
+      cursor: loadMore ? discoveryState.nextToken : null,
+      perPage: 20,
+    });
+    discoveryState.provider = provider;
+    discoveryState.query = query;
+    discoveryState.results = loadMore
+      ? [...discoveryState.results, ...result.records]
+      : result.records;
+    discoveryState.nextToken = result.nextToken;
+    discoveryState.total = result.total;
+    $('#discoveryStatus').textContent = discoveryState.results.length
+      ? `Loaded ${discoveryState.results.length} metadata records from ${provider === 'openalex' ? 'OpenAlex' : 'Crossref'}. Full-text content was not downloaded.`
+      : 'No records matched that search. Try another title, author or subject.';
+  } catch (error) {
+    $('#discoveryStatus').textContent = error.message || 'Metadata search failed.';
+    showToast(error.message || 'Metadata search failed.', 'error');
+  } finally {
+    discoveryState.loading = false;
+    renderDiscovery();
+  }
 }
 
 function renderMetrics() {
@@ -604,6 +733,11 @@ async function runNsitePublication() {
 
 function wireEvents() {
   $('#addOpen').addEventListener('click', () => openRecordDialog());
+  $('#discoveryForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    runMetadataSearch(false);
+  });
+  $('#discoveryMore').addEventListener('click', () => runMetadataSearch(true));
   $('#settingsOpen').addEventListener('click', () => { populateSettingsForm(); openDialog('settingsDialog'); });
   $('#publishOpen').addEventListener('click', () => openDialog('publishDialog'));
   $('#recordForm').addEventListener('submit', handleRecordSubmit);
