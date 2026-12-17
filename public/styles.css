@@ -922,3 +922,49 @@ body{background:radial-gradient(ellipse at 82% 13%,rgba(213,227,107,.085),transp
   .blossom-directory-links { align-items: flex-start; flex-direction: column; }
   .relay-discovery-links { display: grid; }
 }
+
+
+.relay-directory-explainer {
+  margin: 0 0 12px;
+  color: #b2bea6;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.managed-relay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 15px;
+}
+.managed-relay-card {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid rgba(202,218,170,.15);
+  border-radius: 9px;
+  background: rgba(8,12,8,.28);
+}
+.managed-relay-card > strong {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.managed-relay-card p {
+  margin: 0;
+  color: #aeb9a3;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.managed-relay-card > a {
+  margin-top: auto;
+  color: #c9d88a;
+  font-size: 11px;
+  text-decoration: none;
+}
+.managed-relay-card > a:hover { color: var(--lime); text-decoration: underline; }
+@media (max-width: 620px) {
+  .managed-relay-grid { grid-template-columns: 1fr; }
+}
