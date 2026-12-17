@@ -50,3 +50,15 @@ The public key is the author's 32-byte public key encoded as a 50-character lowe
 The default gateway hostname is `nsite.lol`, but it is configurable. The hostname is only a gateway choice; the signed Nsite manifest and Blossom object hashes remain independent of it. A gateway may be unavailable, may delay indexing, or may apply its own access/logging policy. Keep the Nsite manifest and verified Blossom copies so another compatible gateway can serve the same site.
 
 Do not confuse the Vercel production URL with the Nsite gateway URL. They are separate hosting paths for the same static assets.
+
+
+## Account-owned relay and storage discovery
+
+From **Configure network**, the operator can query two Nostr account metadata events through an already configured bootstrap relay:
+
+- **NIP-65 kind 10002:** suggests the user's write-capable relays. Entries explicitly marked `read` are skipped. Unmarked entries are treated as read/write. Automatically suggested relays must use `wss://`.
+- **BUD-03 kind 10063:** suggests the user's Blossom servers. Only plain HTTPS origins are retained.
+
+The client checks that each returned event is authored by the public key returned by the NIP-07 signer and that the NIP-01 event ID matches the serialized fields. It validates tag shape and URL schemes, but does **not** independently verify Schnorr signatures in this browser release.
+
+These results are untrusted suggestions, not credentials or guarantees of operator trust. They are placed in editable text areas only. The app does not silently alter NIP-65/BUD-03 account metadata, persist the suggestions, or upload content to discovered servers. The operator must review the list, run the read-only readiness checks and explicitly save the desired endpoints.
