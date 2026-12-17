@@ -195,7 +195,7 @@ export async function fetchUserBlossomServerList(relayValue, pubkey, { subscript
   const candidates = [];
   for (const event of result.events) {
     if (event.kind !== 10063 || event.pubkey !== pubkey) continue;
-    if (!(await eventIdMatches(event))) throw new Error('The BUD-03 event ID does not match its signed fields.');
+    if (!(await eventIdMatches(event))) throw new Error('The BUD-03 event ID or Schnorr signature is invalid.');
     const parsed = parseBlossomServerEvent(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
@@ -247,7 +247,7 @@ export async function fetchUserNip65RelayList(relayValue, pubkey, { subscription
   const candidates = [];
   for (const event of result.events) {
     if (event.kind !== 10002 || event.pubkey !== pubkey) continue;
-    if (!(await eventIdMatches(event))) throw new Error('The NIP-65 event ID does not match its signed fields.');
+    if (!(await eventIdMatches(event))) throw new Error('The NIP-65 event ID or Schnorr signature is invalid.');
     const parsed = parseNip65Event(event, pubkey, result.relay);
     if (parsed) candidates.push(parsed);
   }
