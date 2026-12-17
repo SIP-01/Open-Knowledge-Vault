@@ -7,6 +7,7 @@ import {
   buildNsiteManifest,
   validateNamedSiteId,
   buildNsiteSnapshot,
+  buildNamedSiteUrl,
   normalizeCatalog,
 } from '../public/core.js';
 
@@ -170,4 +171,17 @@ test('Nsite asset paths must resolve to file names with extensions', async () =>
     await assert.rejects(() => buildNsiteManifest({ assets: [{ path, sha256: 'a'.repeat(64) }] }), /safe absolute path/i, path);
   }
   await assert.doesNotReject(() => buildNsiteManifest({ assets: [{ path: '/docs/index.html', sha256: 'a'.repeat(64) }] }));
+});
+
+
+test('named-site gateway URL follows the NIP-5A 50-character base36 pubkey address', () => {
+  const pubkey = '266815e0c9210dfa324c6cba3573b14bee49da4209a9456f9484e5106cd408a5';
+  const url = new URL(buildNamedSiteUrl(pubkey, 'vault', 'nsite.lol'));
+  assert.equal(url.protocol, 'https:');
+  assert.equal(url.hostname.endsWith('.nsite.lol'), true);
+  assert.equal(url.hostname.split('.')[0].length, 55);
+  assert.equal(url.hostname.split('.')[0].slice(50), 'vault');
+  assert.throws(() => buildNamedSiteUrl('bad-key', 'vault', 'nsite.lol'), /64-character public key/i);
+  assert.throws(() => buildNamedSiteUrl(pubkey, 'Invalid', 'nsite.lol'), /valid Nsite identifier/i);
+  assert.throws(() => buildNamedSiteUrl(pubkey, 'vault', 'https://evil.example/path'), /hostname only/i);
 });
