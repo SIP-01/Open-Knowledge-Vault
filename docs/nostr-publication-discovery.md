@@ -19,9 +19,10 @@ The adapter queries only the user's configured **read/discovery relays**. Each r
 - `#t`: `nostrxiv` and `nostr-archive`;
 - maximum 100 events per relay;
 - maximum eight distinct relays per search;
-- eight-second query timeout by default.
+- eight-second query timeout by default;
+- per-event limits of 16 KiB for content, 128 tags and 32 KiB of combined tag text, checked before signature verification.
 
-Events are validated against the canonical NIP-01 event ID and BIP-340 signature using OKV's existing verifier. Invalid, unmarked or unsupported events are ignored. Search terms are matched locally against imported title, authors, DOI/identifier, subjects and publisher metadata notes. This is a recent-results search, not full-text search, historical pagination or a bulk crawler.
+Events are validated against the canonical NIP-01 event ID and BIP-340 signature using OKV's existing verifier. Invalid, unmarked or unsupported events are ignored. Search terms are matched locally against imported title, authors, DOI/identifier, venue and subjects. This is a recent-results search, not full-text search, historical pagination or a bulk crawler.
 
 Addressable versions are grouped by their `kind:pubkey:d` coordinate. The newest `created_at` event is retained; equal timestamps use the lower event ID as the deterministic tie-breaker.
 
@@ -33,7 +34,7 @@ The adapter imports only descriptive metadata that it can recognize:
 - publisher-supplied author tags;
 - DOI from recognized DOI / external-identifier tags;
 - publication date/year;
-- venue;
+- venue (preserved as a structured catalogue field);
 - subject tags;
 - original event ID, event kind, pubkey, creation time and addressable coordinate.
 
